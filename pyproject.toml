@@ -1,0 +1,12 @@
+[project]
+name = "chess-odds"
+version = "0.1.0"
+description = "Pre-game win, draw and loss odds for chess.com players"
+requires-python = ">=3.12"
+dependencies = ["requests", "pandas", "pyarrow", "scikit-learn", "scipy", "matplotlib", "streamlit"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

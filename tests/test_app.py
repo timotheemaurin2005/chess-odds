@@ -1,0 +1,46 @@
+"""Drives the real app with chess.com replaced by made-up histories."""
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+import chessodds.fetch as fetch
+
+pytestmark = pytest.mark.skipif(not Path("models/model.joblib").exists(), reason="needs a trained model")
+
+
+def fake_month(username, month):
+    n = {"regular": 30, "newbie": 3}.get(username, 0)
+    now = datetime.now(timezone.utc).timestamp()
+    if month != fetch.recent_months()[-1]:
+        return []
+    return [({"gid": str(i), "start": now - (n - i) * 3600, "end": now - (n - i) * 3600 + 300, "tc": "blitz",
+              "white": i % 2, "score": float(i % 2), "post": 1200 + 8 * (i % 2), "opp_post": 1200, "result": "win",
+              "opening": "C5", "plies": 60, "castle": 6, "caps": 3, "qtrade": 0, "low_time": 0, "accuracy": None}, "x") for i in range(n)]
+
+
+def look_up(monkeypatch, me, opponent):
+    monkeypatch.setattr(fetch, "fetch_month", fake_month)
+    monkeypatch.setattr(fetch, "get", lambda path: {"chess_blitz": {"last": {"rd": 45}}})
+    app = AppTest.from_file("../app.py", default_timeout=30).run()
+    app.text_input[0].set_value(me)
+    app.text_input[1].set_value(opponent)
+    app.button[0].click().run()
+    assert not app.exception
+    return app
+
+
+def test_two_known_players(monkeypatch):
+    app = look_up(monkeypatch, "Regular", "regular")
+    assert not app.error and len(app.table) == 3 and len(app.metric) == 14
+
+
+def test_short_history_falls_back(monkeypatch):
+    app = look_up(monkeypatch, "regular", "newbie")
+    assert not app.error and len(app.table) == 1 and "fewer than 10" in app.info[0].value
+
+
+@pytest.mark.parametrize("name, message", [("ghost", "No rated blitz games"), ("../x", "Enter two"), ("", "Enter two")])
+def test_bad_names(monkeypatch, name, message):
+    assert message in look_up(monkeypatch, "regular", name).error[0].value

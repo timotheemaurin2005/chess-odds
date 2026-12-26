@@ -1,0 +1,308 @@
+{
+  "history_games": 175303,
+  "later_games": 101637,
+  "players": 620,
+  "train_matchups": 1677,
+  "test_matchups": 2363,
+  "weeks": 9,
+  "coverage": {
+    "unsettled": 1.0,
+    "win_streak": 1.0,
+    "loss_streak": 1.0,
+    "form10": 1.0,
+    "below_usual": 1.0,
+    "session": 1.0,
+    "rest": 1.0,
+    "early_captures": 1.0,
+    "queen_trades": 1.0,
+    "castling": 1.0,
+    "castle_move": 0.9869825388042418,
+    "game_length": 1.0,
+    "time_trouble": 1.0,
+    "opening_edge": 1.0,
+    "accuracy": 0.005048401909836112
+  },
+  "payoffs": {
+    "white": {
+      "payoff": 1.7206516065868933,
+      "t": 13.201737309428198,
+      "weekly_payoff": 1.7007166426188793,
+      "weekly_t": 12.112045848380292
+    },
+    "own_rating": {
+      "payoff": -0.881367671865954,
+      "t": -4.551968436818058,
+      "weekly_payoff": -0.8535281994634585,
+      "weekly_t": -5.897841060483134
+    },
+    "unsettled": {
+      "payoff": -0.19120246120016704,
+      "t": -0.8068802390260075,
+      "weekly_payoff": -0.1567696151696377,
+      "weekly_t": -0.5828098847869431
+    },
+    "win_streak": {
+      "payoff": 0.4498962539958143,
+      "t": 3.232338530265937,
+      "weekly_payoff": 0.42234109689558497,
+      "weekly_t": 2.8917711270121806
+    },
+    "loss_streak": {
+      "payoff": -0.6739517136350686,
+      "t": -4.7308145788411995,
+      "weekly_payoff": -0.6979393993800397,
+      "weekly_t": -7.4583662989785955
+    },
+    "form10": {
+      "payoff": 0.2133480464500737,
+      "t": 1.095436151231633,
+      "weekly_payoff": 0.23619095125770181,
+      "weekly_t": 1.6729124122087415
+    },
+    "below_usual": {
+      "payoff": 0.3597367164872132,
+      "t": 1.798322217742556,
+      "weekly_payoff": 0.49799629252199284,
+      "weekly_t": 5.113818863785031
+    },
+    "session": {
+      "payoff": 0.4287612408199395,
+      "t": 2.3670987460013833,
+      "weekly_payoff": 0.46797240230931525,
+      "weekly_t": 3.3705172235233185
+    },
+    "rest": {
+      "payoff": -0.40123200472037496,
+      "t": -2.9975866946508756,
+      "weekly_payoff": -0.37776482387485455,
+      "weekly_t": -3.858837693569408
+    },
+    "early_captures": {
+      "payoff": 0.7916384461008911,
+      "t": 3.618473061986235,
+      "weekly_payoff": 0.7940333813206284,
+      "weekly_t": 5.077208718526065
+    },
+    "queen_trades": {
+      "payoff": -0.3008506113870759,
+      "t": -1.6925122050391215,
+      "weekly_payoff": -0.33954088025861684,
+      "weekly_t": -1.9628896855794733
+    },
+    "castling": {
+      "payoff": 0.3826428849540747,
+      "t": 2.2019663572641686,
+      "weekly_payoff": 0.2942741179918459,
+      "weekly_t": 1.7436521658869781
+    },
+    "castle_move": {
+      "payoff": 0.2419797528015446,
+      "t": 1.3937045934747794,
+      "weekly_payoff": 0.18051276420213658,
+      "weekly_t": 1.2377729172645204
+    },
+    "game_length": {
+      "payoff": 0.5522424018122729,
+      "t": 3.175063874197353,
+      "weekly_payoff": 0.6021270913899431,
+      "weekly_t": 4.350507652614222
+    },
+    "time_trouble": {
+      "payoff": 0.03142267568614762,
+      "t": 0.24503960274844275,
+      "weekly_payoff": 0.01235114708561607,
+      "weekly_t": 0.16931684288845583
+    },
+    "opening_edge": {
+      "payoff": 0.3163249115352511,
+      "t": 1.9797029841466218,
+      "weekly_payoff": 0.34274193245644435,
+      "weekly_t": 1.881837312671119
+    }
+  },
+  "ladder": [
+    {
+      "step": "CAPM: ratings and White",
+      "added": [],
+      "kept": [],
+      "log_loss": 0.8534045673998636,
+      "vs_capm": 0.0,
+      "vs_capm_ci": [
+        0,
+        0
+      ],
+      "score_mse": 0.23289624477288418
+    },
+    {
+      "step": "volatility",
+      "added": [
+        "unsettled"
+      ],
+      "strong": [],
+      "kept": [],
+      "log_loss": 0.8534045673998636,
+      "vs_capm": 0.0,
+      "vs_capm_ci": [
+        0.0,
+        0.0
+      ],
+      "score_mse": 0.23289624477288418
+    },
+    {
+      "step": "momentum",
+      "added": [
+        "win_streak",
+        "loss_streak",
+        "form10"
+      ],
+      "strong": [
+        "loss_streak"
+      ],
+      "kept": [
+        "loss_streak"
+      ],
+      "log_loss": 0.8515556726551462,
+      "vs_capm": -0.0018488947447171586,
+      "vs_capm_ci": [
+        -0.0031,
+        -0.0007
+      ],
+      "score_mse": 0.23208001259743358
+    },
+    {
+      "step": "value",
+      "added": [
+        "below_usual"
+      ],
+      "strong": [],
+      "kept": [],
+      "log_loss": 0.8515556726551462,
+      "vs_capm": -0.0018488947447171586,
+      "vs_capm_ci": [
+        -0.0031,
+        -0.0007
+      ],
+      "score_mse": 0.23208001259743358
+    },
+    {
+      "step": "liquidity",
+      "added": [
+        "session",
+        "rest"
+      ],
+      "strong": [],
+      "kept": [],
+      "log_loss": 0.8515556726551462,
+      "vs_capm": -0.0018488947447171586,
+      "vs_capm_ci": [
+        -0.0031,
+        -0.0007
+      ],
+      "score_mse": 0.23208001259743358
+    },
+    {
+      "step": "style",
+      "added": [
+        "early_captures",
+        "queen_trades",
+        "castling",
+        "castle_move",
+        "game_length",
+        "time_trouble"
+      ],
+      "strong": [
+        "early_captures",
+        "game_length"
+      ],
+      "kept": [
+        "early_captures",
+        "game_length"
+      ],
+      "log_loss": 0.8499972020350082,
+      "vs_capm": -0.003407365364855365,
+      "vs_capm_ci": [
+        -0.0052,
+        -0.0016
+      ],
+      "score_mse": 0.23136326799079876
+    },
+    {
+      "step": "openings",
+      "added": [
+        "opening_edge"
+      ],
+      "strong": [],
+      "kept": [],
+      "log_loss": 0.8499972020350082,
+      "vs_capm": -0.003407365364855365,
+      "vs_capm_ci": [
+        -0.0052,
+        -0.0016
+      ],
+      "score_mse": 0.23136326799079876
+    },
+    {
+      "step": "quality",
+      "added": [],
+      "strong": [],
+      "kept": [],
+      "log_loss": 0.8499972020350082,
+      "vs_capm": -0.003407365364855365,
+      "vs_capm_ci": [
+        -0.0052,
+        -0.0016
+      ],
+      "score_mse": 0.23136326799079876
+    }
+  ],
+  "kept": {
+    "loss_streak": -0.9392204085503914,
+    "early_captures": 0.6554659482891466,
+    "game_length": 0.5039139200698943
+  },
+  "later_games_check": {
+    "kept": {
+      "slope": 1.019022057833692,
+      "t": 5.219435663941194,
+      "spread": 1.2441379449952865
+    },
+    "all": {
+      "slope": 1.009952300263976,
+      "t": 6.89687429681684,
+      "spread": 1.6775305069837436
+    }
+  },
+  "benchmarks": {
+    "style clashes": {
+      "log_loss": 0.8493653413300306,
+      "vs_capm": -0.004039226069832892,
+      "vs_capm_ci": [
+        -0.0067,
+        -0.0016
+      ],
+      "vs_kept": -0.0006318607049775272,
+      "vs_kept_ci": [
+        -0.0024,
+        0.0011
+      ]
+    },
+    "boosted trees": {
+      "log_loss": 0.8522804970705135,
+      "vs_capm": -0.001124070329349987,
+      "vs_capm_ci": [
+        -0.0121,
+        0.0093
+      ],
+      "vs_kept": 0.0022832950355053767,
+      "vs_kept_ci": [
+        -0.0081,
+        0.0123
+      ]
+    }
+  },
+  "explained": {
+    "rating gap (matchups)": 0.012636184315319543,
+    "White": 0.0013810003339987942,
+    "White and all factors": 0.0025202202228550297
+  }
+}

@@ -1,0 +1,174 @@
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+import joblib
+import pandas as pd
+import streamlit as st
+
+from chessodds.factors import LABELS, player_exposures
+from chessodds.features import k_from_rd, player_features
+from chessodds.fetch import TIME_CLASSES, fetch_month, get, recent_months
+from chessodds.odds import COLOURS, breakdown, has_history, odds, plausible, rating_change
+
+# Typical rating deviation by games played, from a sample of chess.com players.
+ACCOUNTS = {"Settled (50+ games)": 45, "Fairly new (15 to 50 games)": 80, "New (under 15 games)": 130}
+
+st.set_page_config(page_title="Chess Odds", page_icon="♞")
+
+
+@st.cache_resource
+def load_model():
+    return joblib.load("models/model.joblib")
+
+
+@st.cache_data(ttl=3600, max_entries=200, show_spinner="Reading recent games from chess.com…")
+def load_games(username):
+    return [row for month in recent_months() for row, _ in fetch_month(username, month)]
+
+
+@st.cache_data(ttl=3600, max_entries=200, show_spinner=False)
+def load_rd(username, tc):
+    return get(f"player/{username}/stats")[f"chess_{tc}"]["last"]["rd"]
+
+
+def signed(x):
+    return f"{x:+.0f}" if round(x) else "0"
+
+
+def show(probs, diff, k, history=False):
+    for col, name, p in zip(st.columns(3), ("Win", "Draw", "Loss"), probs):
+        col.metric(name, f"{p:.0%}")
+    st.caption(f"90% prediction set: **{' or '.join(plausible(saved, probs, history))}**. "
+               "Sets built this way contain the real result about 9 times in 10, "
+               "but they usually miss draws, which are only about 1 game in 20.")
+    change, average = rating_change(diff, k, probs)
+    st.subheader("Rating at stake")
+    for col, name, c in zip(st.columns(4), ("If you win", "If you draw", "If you lose", "Average"), (*change, average)):
+        col.metric(name, f"{average:+.1f}" if name == "Average" else signed(c))
+    st.caption("Your rating is still settling, so it moves faster than usual." if k > 20 else
+               "Estimated from real rating changes. New accounts move up to about 7 times more.")
+
+
+saved = load_model()
+st.title("Chess Odds")
+st.write("Your chance of winning a chess.com game, before the first move.")
+by_rating, by_name, findings = st.tabs(["By rating", "By username", "Findings"])
+
+with by_rating:
+    a, b = st.columns(2)
+    mine = a.number_input("Your rating", 100, 3500, 1200, 10)
+    theirs = b.number_input("Opponent's rating", 100, 3500, 1250, 10)
+    a, b = st.columns(2)  # a new row, so Tab moves left to right
+    tc = a.selectbox("Time control", TIME_CLASSES, index=1, key="tc1")
+    colour = b.selectbox("Your colour", list(COLOURS), index=2, key="colour1")
+    a, b = st.columns(2)
+    my_rd = ACCOUNTS[a.selectbox("Your account", list(ACCOUNTS))]
+    their_rd = ACCOUNTS[b.selectbox("Opponent's account", list(ACCOUNTS))]
+    me, their_k = {"rating": mine, "k": k_from_rd(my_rd)}, k_from_rd(their_rd)
+    show(odds(saved, me, {"rating": theirs, "k": their_k}, tc, colour), mine - theirs,
+         k_from_rd(my_rd, mine - theirs, saved["k"][tc]))
+    gap = abs(mine - theirs)
+    similar = next(n for right, n in saved["gap_counts"] if gap <= right)
+    if similar < 200:
+        st.warning(f"Only {similar} games in the data had a rating gap this size, so treat these odds as rough.")
+
+    st.subheader("Against other opponents")
+    ratings = range(max(100, mine - 400), min(3500, mine + 400) + 1, 50)
+    curve = pd.DataFrame([odds(saved, me, {"rating": r, "k": their_k}, tc, colour) for r in ratings],
+                         columns=["Win", "Draw", "Loss"]) * 100
+    curve["Opponent rating"] = ratings  # an apostrophe in a column name breaks the chart
+    st.line_chart(curve, x="Opponent rating", y=["Win", "Draw", "Loss"], y_label="Chance (%)",
+                  color=["#2e8b57", "#8a8f98", "#d1652c"])
+
+with by_name:
+    with st.form("players"):
+        a, b = st.columns(2)
+        names = [a.text_input("Your chess.com username").strip(), b.text_input("Opponent's username").strip()]
+        a, b = st.columns(2)  # a new row, so Tab moves left to right
+        tc = a.selectbox("Time control", TIME_CLASSES, index=1, key="tc2")
+        colour = b.selectbox("Your colour", list(COLOURS), index=2, key="colour2")
+        submitted = st.form_submit_button("Work out the odds", type="primary")
+    if submitted:
+        now, players, games = datetime.now(timezone.utc).timestamp(), [], []
+        for name in names:
+            if not re.fullmatch(r"[A-Za-z0-9_-]{2,30}", name):
+                st.error("Enter two chess.com usernames.")
+                st.stop()
+            try:
+                games.append(load_games(name.lower()))
+            except RuntimeError:
+                st.error("chess.com is not responding right now. Try again in a minute.")
+                st.stop()
+            players.append(player_features(games[-1], now, tc))
+            if players[-1] is None:
+                st.error(f"No rated {tc} games found for {name} this month or last. Check the spelling, "
+                         "try another time control, or use the By rating tab.")
+                st.stop()
+        me, opp = players
+        diff = me["rating"] - opp["rating"]
+        try:
+            rds = [load_rd(name.lower(), tc) for name in names]
+        except (RuntimeError, KeyError, TypeError):
+            k = me["k"]  # no published uncertainty: use how fast the rating moved recently
+        else:
+            me["k"], opp["k"] = (k_from_rd(rd) for rd in rds)
+            k = k_from_rd(rds[0], diff, saved["k"][tc])
+        plain = odds(saved, me, opp, tc, colour)
+        enough = has_history(me) and has_history(opp)
+        history = enough and "full" in saved
+        if history:
+            full = saved["full"]
+            for player, rows in zip(players, games):
+                player["factors"] = {white: player_exposures(rows, now, tc, white, full["scale"], full["beta"]).to_dict()
+                                     for white in (True, False)}
+        st.write(f"**{names[0]}** ({me['rating']}) against **{names[1]}** ({opp['rating']})")
+        probs = odds(saved, me, opp, tc, colour, history=True) if history else plain
+        show(probs, diff, k, history)
+        if history:
+            parts = breakdown(saved, me, opp, tc, colour)
+            st.subheader("What moves your odds")
+            st.table(pd.DataFrame({"Points per 100 games": [f"{v:+.1f}".replace("-0.0", "0.0").replace("+0.0", "0.0") for v in parts.values()]}, index=list(parts)))
+            st.caption(f"An even game is worth 50 points per 100 games. These add up to {50 + sum(parts.values()):.1f} for you.")
+        elif not enough:
+            st.info("One of you has fewer than 10 games in the last 30 days, so these odds use ratings only.")
+        else:
+            st.info("These odds use ratings only.")
+        if enough:
+            rows = {"Games in 30 days": "n_games", "Current winning streak": "win_streak",
+                    "Current losing streak": "loss_streak", "Last 10: score above expected": "form10",
+                    "Castles in": "castle_rate", "Loses on time": "loss_timeout", "Loses by resigning": "loss_resign",
+                    "Short of time at the end": "low_time", "Early queen trades": "queen_trade"}
+            whole = {"n_games", "win_streak", "loss_streak"}
+
+            def text(p, key):
+                return "–" if p[key] is None else f"{p[key]:.0f}" if key in whole else f"{p[key]:.0%}"
+
+            st.table(pd.DataFrame({n or "?": [text(p, key) for key in rows.values()]
+                                   for n, p in ((names[0], me), (f"{names[1]} ", opp))}, index=list(rows)))
+        st.caption("chess.com can take up to 12 hours to publish a game, so your last few may be missing.")
+
+with findings:
+    if Path("docs/factors.json").exists():
+        report = json.loads(Path("docs/factors.json").read_text())
+        st.subheader("What decides a game besides rating?")
+        st.write("Chess results split into factors, like the returns of an investment. Start with ratings, add one group "
+                 "at a time, and keep only what helps predict later games.")
+        st.table(pd.DataFrame([{
+            "Step": s["step"].capitalize() if i else "Ratings and colour",
+            "Kept": ", ".join(LABELS[f] for f in s["kept"]) or
+                    ("Baseline" if not i else "Nothing" if s["added"] else "Not enough data yet"),
+            "Prediction error": f"{s['log_loss']:.4f}"} for i, s in enumerate(report["ladder"])]).set_index("Step"))
+        st.caption(f"Lower error is better. Tested on {report['test_matchups']:,} later games. "
+                   "The gains are real but small: most of a chess result cannot be predicted before the game.")
+        st.image("docs/factor_payoffs.png")
+        st.caption(f"Measured on {report['history_games']:,} games. Lines show 95% ranges. These are links, not causes.")
+        st.image("docs/factor_weeks.png")
+    st.subheader("Do losing streaks matter?")
+    if Path("docs/streaks.png").exists():
+        st.image("docs/streaks.png")
+        st.caption("Each player is compared with their own average. The grey band shows what luck alone produces.")
+    st.subheader("Are the odds right?")
+    st.image("docs/calibration.png")
+    st.caption("When the model says 60%, White should score about 60%. Tested on games played after the training data.")
