@@ -2,13 +2,13 @@
 
 **Who wins before the first move?** Give it two chess.com ratings or usernames and it returns your chance of a win, draw or loss, and the rating points at stake. It also tests two things players swear by: that losing streaks hurt, and that style matters beyond rating.
 
-> Status: data collection is still running. Results will be added once the full sample is in.
+> Status: the final test has not been run yet. Results so far come from the tuning players only.
 
 ## Run it
 
 ```bash
 uv sync
-uv run python -m chessodds.fetch 3000    # resumable, about 8 hours
+uv run python -m chessodds.fetch 1006    # tuning players; resumable, about 4 hours
 uv run python -m chessodds.model         # trains, tests, writes docs/results.json
 uv run python -m analysis.factors        # factor model; run after chessodds.model
 uv run python -m analysis.streaks        # writes docs/streaks.json and the chart
@@ -51,10 +51,11 @@ Results are split into factors the way a multi-asset model splits returns. Ratin
 
 ### The final test
 
-The model was tuned on the first 1,006 sampled players. Matchups where neither player appears in the tuning data are kept for one test, run once by `analysis/final_test.py`. The model and this pass mark are committed before those games are used:
+The model was tuned on the first 1,006 sampled players. The final test uses new players, with the same number from each of seven rating bands (under 600 to 2100 and above). No tuning player or tuning opponent can appear. GitHub's servers collect the games, run `analysis/final_test.py` once, return summary numbers and discard the games. The model and this pass mark are committed before those games are used:
 
 - **Measure:** log loss of the factor model minus log loss of the ratings-only model.
 - **Pass:** the whole 95% range is below zero, treating games that share a player as related.
+- **Size:** 150 players per band, up to five games each. If time runs out, at least 2,000 games are needed or the test does not run.
 - **Fail:** that becomes the headline, and the app goes back to ratings only.
 
 **Interim result, on the tuning players only:** log loss falls from 0.856 to 0.848 in cross-validation (difference −0.008, 95% range −0.012 to −0.005). This is flattering, because the same players helped choose the method. Most of a chess result still cannot be predicted before the game.
@@ -69,5 +70,6 @@ The model was tuned on the first 1,006 sampled players. Matchups where neither p
 - Matchmaking pairs similar ratings, so odds for large gaps rest on few games.
 - The 90% figure is an average. It can be lower for some groups, draws above all, and it assumes future games resemble past ones.
 - The streak study shows association, not cause: players choose when to stop.
-- Country lists are not a random sample of players.
+- Country lists are not a random sample of players. Strong players are rare on them, so the final test finds many of its players rated 1200 and above among opponents met along the way. That favours active players.
+- Few tuning players were strong: 31 of 1,006 were rated 1800 or above.
 - Only chess.com bullet, blitz and rapid ratings are supported. Lichess and FIDE ratings are on different scales.

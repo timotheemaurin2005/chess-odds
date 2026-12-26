@@ -1,4 +1,4 @@
-"""The one final test, on players never used for tuning. Usage: python -m analysis.final_test
+"""The one final test, on players never used for tuning. Runs on GitHub after analysis.final_sample.
 
 Fixed before the test: the committed models/model.joblib, log loss as the measure, and the pass mark. The factors pass only if
 the whole 95% range of (factor model - ratings model) is below zero. Games sharing a player are treated as related.
@@ -16,7 +16,7 @@ from chessodds.fetch import FINAL_TARGETS, connect
 from chessodds.model import MODEL, losses, score_of
 
 RESULT = Path("docs/final_test.json")
-PLAYERS = 3000
+MIN_GAMES = 2000  # enough to find a gain of about 0.008, the size seen in tuning
 
 
 def paired_range(d, white, black):
@@ -32,11 +32,11 @@ def paired_range(d, white, black):
 
 def main():
     db = connect()
-    players = db.execute("SELECT count(*) FROM seeds").fetchone()[0]
     if RESULT.exists():
         raise SystemExit("The final test has already been run. Its result is in docs/final_test.json.")
-    if players < PLAYERS or db.execute("SELECT 1 FROM queue").fetchone():
-        raise SystemExit(f"Wait for the download: {players} of {PLAYERS} players.")
+    games = db.execute(f"SELECT count(*) FROM ({FINAL_TARGETS})").fetchone()[0]
+    if games < MIN_GAMES or db.execute("SELECT 1 FROM queue").fetchone():
+        raise SystemExit(f"Not run: {games} games collected, {MIN_GAMES} needed.")
     saved = joblib.load(MODEL)
     m = load_matchups(db, FINAL_TARGETS)
     m["factor_gap"] = factor_gap(m, saved["full"]["scale"], saved["full"]["beta"])
@@ -45,9 +45,13 @@ def main():
     loss = {k: losses(v, y) for k, v in p.items()}
     diff = loss["full"] - loss["ratings"]
     mean, ci = paired_range(diff, m.w, m.b)
+    band = m.seed.map(dict(db.execute("SELECT pid, band FROM seeds").fetchall()))
     out = {"matchups": len(m), "players": len(set(m.w) | set(m.b)), "log_loss": {k: v.mean() for k, v in loss.items()},
            "difference": mean, "ci": ci, "passed": bool(ci[1] < 0),
            "by_time_control": {tc: {"n": int((m.tc == tc).sum()), "difference": diff[m.tc == tc].mean()} for tc in m.tc.unique()},
+           "by_band": {int(b): {"players": int(m.seed[band == b].nunique()), "n": int((band == b).sum()),
+                                "ratings": loss["ratings"][band == b].mean(), "difference": diff[band == b].mean(),
+                                "ci": paired_range(diff[band == b], m.w[band == b], m.b[band == b])[1]} for b in sorted(band.unique())},
            "score_mse": {"elo": ((expected(m["diff"] * 400) - y / 2) ** 2).mean(), **{k: ((score_of(v) - y / 2) ** 2).mean() for k, v in p.items()}},
            "prediction_set_coverage": {k: (v[np.arange(len(y)), y] >= 1 - saved[k]["threshold"]).mean() for k, v in p.items()}}
     assert set(BASE) <= set(m)

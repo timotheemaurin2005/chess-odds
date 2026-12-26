@@ -30,12 +30,14 @@ TARGETS_PER_SEED = 5
 COLUMNS = ["gid", "start", "end", "tc", "white", "score", "post", "opp_post", "result", "opening",
            "plies", "castle", "caps", "qtrade", "low_time", "accuracy"]
 
-# The first 1,006 players were used to build and tune everything. Later ones are kept for one final test, along with
-# only those of their games in which neither player appears anywhere in the tuning data.
+# The first 1,006 players were used to build and tune everything. The final test
+# collects new players on GitHub's servers and skips any game with a player on the `seen` list of tuning players.
 DEV = "SELECT pid FROM seeds WHERE rowid <= 1006"
 DEV_TARGETS = f"SELECT * FROM targets WHERE seed IN ({DEV})"
 SEEN = f"{DEV} UNION SELECT white FROM ({DEV_TARGETS}) UNION SELECT black FROM ({DEV_TARGETS})"
-FINAL_TARGETS = f"SELECT * FROM targets WHERE white NOT IN ({SEEN}) AND black NOT IN ({SEEN})"
+ID = 10  # leading characters of a player id kept on the seen list
+FINAL_TARGETS = " AND ".join([f"SELECT * FROM targets WHERE substr(white, 1, {ID}) NOT IN (SELECT id FROM seen)",
+                              f"substr(black, 1, {ID}) NOT IN (SELECT id FROM seen)"])
 
 session = requests.Session()
 session.headers["User-Agent"] = "chess-odds-research/0.1"
@@ -131,6 +133,7 @@ def connect(path=DB):
         -- Usernames live here only until fetched; every other table holds salted hashes.
         CREATE TABLE IF NOT EXISTS queue (username TEXT, month TEXT, PRIMARY KEY (username, month));
         CREATE TABLE IF NOT EXISTS meta (salt TEXT);
+        CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY);
     """)
     if "accuracy" not in [c["name"] for c in db.execute("PRAGMA table_info(games)")]:
         db.execute("ALTER TABLE games ADD COLUMN accuracy")
@@ -183,18 +186,26 @@ def add_seed(db, pid_of, username, band):
         db.executemany("INSERT OR IGNORE INTO queue VALUES (?, ?)", [(opp, m) for m in MONTHS[i - 1:i + 1]])
     db.execute("INSERT INTO seeds VALUES (?, ?)", (pid, band))
     db.commit()
+    return parsed
+
+
+def hasher(salt):
+    return lambda username: hashlib.sha256((salt + username.lower()).encode()).hexdigest()[:16]
+
+
+def country_names():
+    names = [u for c in COUNTRIES for u in (get(f"country/{c}/players") or {"players": []})["players"]]
+    if not names:
+        raise RuntimeError("chess.com returned no players. It may be refusing requests from this machine.")
+    random.shuffle(names)
+    return names
 
 
 def crawl(n_seeds):
     db = connect()
-    salt = db.execute("SELECT salt FROM meta").fetchone()[0]
-
-    def pid_of(username):
-        return hashlib.sha256((salt + username.lower()).encode()).hexdigest()[:16]
-
+    pid_of = hasher(db.execute("SELECT salt FROM meta").fetchone()[0])
     drain(db, pid_of)
-    names = [u for c in COUNTRIES for u in (get(f"country/{c}/players") or {"players": []})["players"]]
-    random.shuffle(names)
+    names = country_names()
     counts = dict.fromkeys(BANDS, 0) | dict(db.execute("SELECT band, count(*) FROM seeds GROUP BY band").fetchall())
     # No band may pass a quarter of the sample so far, so a crawl can stop at any time and stay balanced.
     t0 = time.time()
