@@ -1,0 +1,158 @@
+{
+  "13 factors": {
+    "Current model": {
+      "later_games_gain": 4.332257774794502,
+      "gain_vs_current_ci": [
+        0.0,
+        0.0
+      ],
+      "log_loss": 0.8477093304314006,
+      "log_loss_vs_ratings": -0.00828830711939123,
+      "log_loss_vs_current": 0.0,
+      "log_loss_vs_current_ci": [
+        0.0,
+        0.0
+      ]
+    },
+    "No penalty": {
+      "later_games_gain": 4.479551956244547,
+      "gain_vs_current_ci": [
+        -0.46661494394496816,
+        0.6871764020092168
+      ],
+      "log_loss": 0.8475771133490854,
+      "log_loss_vs_ratings": -0.008420524201706546,
+      "log_loss_vs_current": -0.00013221708231531565,
+      "log_loss_vs_current_ci": [
+        -0.0006,
+        0.0003
+      ]
+    },
+    "L2 (ridge)": {
+      "later_games_gain": 4.173311836554454,
+      "gain_vs_current_ci": [
+        -0.3779470211050692,
+        0.02438367878097221
+      ],
+      "log_loss": 0.8474531221060063,
+      "log_loss_vs_ratings": -0.008544515444785605,
+      "log_loss_vs_current": -0.00025620832539437676,
+      "log_loss_vs_current_ci": [
+        -0.0006,
+        0.0001
+      ],
+      "strength": 0.07114121116984964,
+      "kept": 13
+    },
+    "L1 (lasso)": {
+      "later_games_gain": 3.988502007307153,
+      "gain_vs_current_ci": [
+        -0.6882847510447155,
+        -0.046550659490946944
+      ],
+      "log_loss": 0.8475294852474444,
+      "log_loss_vs_ratings": -0.008468152303347564,
+      "log_loss_vs_current": -0.00017984518395633528,
+      "log_loss_vs_current_ci": [
+        -0.0006,
+        0.0003
+      ],
+      "strength": 0.01687023975571047,
+      "kept": 12
+    },
+    "Elastic net": {
+      "later_games_gain": 3.9890073495729634,
+      "gain_vs_current_ci": [
+        -0.6284339031277837,
+        -0.09642636608839009
+      ],
+      "log_loss": 0.8474669877649283,
+      "log_loss_vs_ratings": -0.008530649785863589,
+      "log_loss_vs_current": -0.00024234266647236104,
+      "log_loss_vs_current_ci": [
+        -0.0006,
+        0.0001
+      ],
+      "strength": 0.029999999999999995,
+      "kept": 12
+    }
+  },
+  "143 terms": {
+    "Current model": {
+      "later_games_gain": 4.332257774794502,
+      "gain_vs_current_ci": [
+        0.0,
+        0.0
+      ],
+      "log_loss": 0.8477093304314006,
+      "log_loss_vs_ratings": -0.00828830711939123,
+      "log_loss_vs_current": 0.0,
+      "log_loss_vs_current_ci": [
+        0.0,
+        0.0
+      ]
+    },
+    "No penalty": {
+      "later_games_gain": 3.3165312713042625,
+      "gain_vs_current_ci": [
+        -3.2474626740112984,
+        1.5239799238107632
+      ],
+      "log_loss": 0.8477896359223581,
+      "log_loss_vs_ratings": -0.008208001628433917,
+      "log_loss_vs_current": 8.030549095731113e-05,
+      "log_loss_vs_current_ci": [
+        -0.0032,
+        0.0033
+      ]
+    },
+    "L2 (ridge)": {
+      "later_games_gain": 6.207480930262656,
+      "gain_vs_current_ci": [
+        0.5031904621164265,
+        3.485757716643527
+      ],
+      "log_loss": 0.8479125683212473,
+      "log_loss_vs_ratings": -0.008085069229544623,
+      "log_loss_vs_current": 0.00020323788984660527,
+      "log_loss_vs_current_ci": [
+        -0.0025,
+        0.0029
+      ],
+      "strength": 0.29999999999999993,
+      "kept": 143
+    },
+    "L1 (lasso)": {
+      "later_games_gain": 6.285363474363874,
+      "gain_vs_current_ci": [
+        0.4189559354185225,
+        3.923555585665528
+      ],
+      "log_loss": 0.8484276474243017,
+      "log_loss_vs_ratings": -0.007569990126490359,
+      "log_loss_vs_current": 0.0007183169929008699,
+      "log_loss_vs_current_ci": [
+        -0.0019,
+        0.0032
+      ],
+      "strength": 0.09486832980505137,
+      "kept": 71
+    },
+    "Elastic net": {
+      "later_games_gain": 6.169380893624666,
+      "gain_vs_current_ci": [
+        0.4134141902410288,
+        3.6387098835423526
+      ],
+      "log_loss": 0.8483807749530146,
+      "log_loss_vs_ratings": -0.007616862597777493,
+      "log_loss_vs_current": 0.0006714445216137355,
+      "log_loss_vs_current_ci": [
+        -0.0019,
+        0.0033
+      ],
+      "strength": 0.07114121116984964,
+      "kept": 85
+    }
+  }
+}

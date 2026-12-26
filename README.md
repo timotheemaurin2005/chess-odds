@@ -11,6 +11,7 @@ uv sync
 uv run python -m chessodds.fetch 1006    # tuning players; resumable, about 4 hours
 uv run python -m chessodds.model         # trains, tests, writes docs/results.json
 uv run python -m analysis.factors        # factor model; run after chessodds.model
+uv run python -m analysis.penalties      # compares L1, L2 and elastic net
 uv run python -m analysis.streaks        # writes docs/streaks.json and the chart
 uv run streamlit run app.py
 ```
@@ -60,11 +61,27 @@ The model was tuned on the first 1,006 sampled players. The final test uses new 
 
 **Interim result, on the tuning players only:** log loss falls from 0.856 to 0.848 in cross-validation (difference −0.008, 95% range −0.012 to −0.005). This is flattering, because the same players helped choose the method. Most of a chess result still cannot be predicted before the game.
 
+**What drives it.** About 70% of the gain survives when each player's results are shuffled over time. So the factors mostly mark players who are better or worse than their rating suggests. They are not evidence that streaks change how someone plays. See the [validation report](reports/Validation.md).
+
+### Does more regularisation help?
+
+The shrinkage above is already an L2 (ridge) penalty, adjusted for how noisy each factor is. `analysis/penalties.py` compares it with plain L1, L2 and elastic net on the 13 factors, and on 143 terms that add pairs, curves, time control and rating. Differences are in log loss against the current model, and negative is better.
+
+| Penalty | 13 factors | 143 terms |
+|---|---|---|
+| No penalty | -0.0001 (-0.0006 to +0.0003) | +0.0001 (-0.0032 to +0.0033) |
+| L2 (ridge) | -0.0003 (-0.0006 to +0.0001) | +0.0002 (-0.0025 to +0.0029) |
+| L1 (lasso) | -0.0002 (-0.0006 to +0.0003) | +0.0007 (-0.0019 to +0.0032) |
+| Elastic net | -0.0002 (-0.0006 to +0.0001) | +0.0007 (-0.0019 to +0.0033) |
+
+Every range includes zero, so the simpler model stays. Penalties did help the 143-term version on one player's later games, but not on the odds for two players. Background: [research report](<reports/Chess factor weight regularisation.md>).
+
 ![What each factor is worth](docs/factor_payoffs.png)
 
 ## Limits
 
 - Until the final test is run, the measured gain comes from players who also helped choose the method.
+- On tuning players, no gain is visible from 1500 up, where there are only 410 games.
 - Factors matter less for very active players than for occasional ones. The model uses one average weight.
 - Factor payoffs are associations. Capturing early does not necessarily win games.
 - Matchmaking pairs similar ratings, so odds for large gaps rest on few games.

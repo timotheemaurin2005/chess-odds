@@ -50,11 +50,15 @@ def load_matchups(db, targets_sql):
     return pd.concat([m, pd.DataFrame(base)], axis=1).assign(y=(2 * m.white_score).astype(int))
 
 
+def factor_scores(m):
+    """Raw exposures of White, then of Black."""
+    return [m[["tc", *(f"{s}_{c}" for c in CONTROLS + FACTORS)]].rename(columns=lambda c: c.removeprefix(f"{s}_")) for s in "wb"]
+
+
 def factor_gap(m, scale, beta):
     """White's factor points minus Black's."""
-    points = [contributions(standardise(m[["tc", *(f"{s}_{c}" for c in CONTROLS + FACTORS)]].rename(columns=lambda c: c.removeprefix(f"{s}_")),
-                                        scale), beta).sum(axis=1).to_numpy() for s in "wb"]
-    return points[0] - points[1]
+    white, black = (contributions(standardise(d, scale), beta).sum(axis=1).to_numpy() for d in factor_scores(m))
+    return white - black
 
 
 def fold_of(pid):
