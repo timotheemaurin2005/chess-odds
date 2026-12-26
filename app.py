@@ -10,7 +10,7 @@ import streamlit as st
 from chessodds.factors import player_exposures
 from chessodds.features import k_from_rd, player_features
 from chessodds.fetch import TIME_CLASSES, fetch_month, get, recent_months
-from chessodds.odds import COLOURS, breakdown, by_family, has_history, odds, plausible, rating_change
+from chessodds.odds import COLOURS, breakdown, by_family, idiosyncratic, has_history, odds, plausible, rating_change
 
 # Typical rating deviation by games played, from a sample of chess.com players.
 ACCOUNTS = {"Settled (50+ games)": 45, "Fairly new (15 to 50 games)": 80, "New (under 15 games)": 130}
@@ -138,6 +138,9 @@ with by_name:
             with st.expander("Show every factor"):
                 st.table(points_table(parts))
             st.caption(f"An even game is worth 50 points per 100 games. These add up to {50 + sum(parts.values()):.1f} for you.")
+            risk = float(idiosyncratic(probs))
+            st.caption(f"Idiosyncratic risk: ±{risk:.0f} points on this one game, the part no factor explains. It averages out: "
+                       f"over 100 games like this it is about ±{risk / 10:.0f}.")
         elif not enough:
             st.info("One of you has fewer than 10 games in the last 30 days, so these odds use ratings only.")
         else:
@@ -174,6 +177,14 @@ with findings:
         st.image("docs/factor_payoffs.png")
         st.caption(f"Measured on {report['history_games']:,} games. These are links, not causes.")
         st.image("docs/factor_weeks.png")
+    if Path("docs/attribution.json").exists():
+        risk = json.loads(Path("docs/attribution.json").read_text())["risk"]
+        st.subheader("Factor profit and loss")
+        st.image("docs/factor_pnl.png")
+        st.write("How much of a result each part explains, split like a return:")
+        st.table(pd.DataFrame({"Share of variance": [f"{100 * risk[k]:.1f}%" for k in ("market_share", "factor_share", "idiosyncratic_share")]},
+                              index=["Market: ratings and colour", "Factors", "Idiosyncratic risk"]))
+        st.caption("Idiosyncratic risk is what the model cannot explain: chance on the day, plus any skill it does not measure.")
     if Path("docs/summary.json").exists():
         data = json.loads(Path("docs/summary.json").read_text())
         st.subheader("The data")
@@ -183,7 +194,7 @@ with findings:
     st.subheader("Do losing streaks matter?")
     if Path("docs/streaks.png").exists():
         st.image("docs/streaks.png")
-        st.caption("Each player is compared with their own average. The grey band shows what luck alone produces.")
+        st.caption("Each player is compared with their own average. The grey band is idiosyncratic risk: what streaks look like when results come in random order.")
     st.subheader("Are the odds right?")
     st.image("docs/calibration.png")
     st.caption("When the model says 60%, White should score about 60%. Tested on games played after the training data.")

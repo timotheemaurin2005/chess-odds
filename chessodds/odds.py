@@ -106,6 +106,13 @@ def by_family(saved, parts):
     return out
 
 
+def idiosyncratic(probs):
+    """Idiosyncratic risk of a game: how far one result typically lands from the expected score, in points per 100 games."""
+    p = np.asarray(probs)
+    win, draw = p[..., 2], p[..., 1]  # symmetric, so the order of win and loss does not matter
+    return 100 * np.sqrt(np.maximum(win + draw / 4 - (win + draw / 2) ** 2, 0))
+
+
 def plausible(saved, probs, history=False):
     """Results inside the 90% prediction set."""
     cut = 1 - saved["full" if history else "ratings"]["threshold"]

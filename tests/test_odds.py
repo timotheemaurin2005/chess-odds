@@ -66,3 +66,9 @@ def test_unsettled_ratings_make_odds_less_certain():
     saved = {"ratings": {"model": PairModel().fit(X, y), "columns": BASE}}
     settled, unsettled = (odds(saved, {"rating": 1500}, {"rating": 1200, "k": k}, "blitz")[0] for k in (16, 100))
     assert settled > unsettled + 0.1 > 0.6
+
+
+def test_idiosyncratic_risk_of_a_game():
+    from chessodds.odds import idiosyncratic
+    assert np.isclose(idiosyncratic([0.5, 0, 0.5]), 50) and np.isclose(idiosyncratic([0, 1, 0]), 0)
+    assert np.isclose(idiosyncratic([0.3, 0.1, 0.6]), idiosyncratic([0.6, 0.1, 0.3]))

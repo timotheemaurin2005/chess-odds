@@ -12,6 +12,8 @@ uv run python -m chessodds.fetch 1006    # tuning players; resumable, about 4 ho
 uv run python -m chessodds.model         # trains, tests, writes docs/results.json
 uv run python -m analysis.factors        # factor model; run after chessodds.model
 uv run python -m analysis.penalties      # compares L1, L2 and elastic net
+uv run python -m analysis.personal       # weights that vary by player
+uv run python -m analysis.attribution    # factor profit and loss, idiosyncratic risk
 uv run python -m analysis.streaks        # writes docs/streaks.json and the chart
 uv run streamlit run app.py
 ```
@@ -57,11 +59,38 @@ The model was tuned on the first 1,006 sampled players. The final test uses new 
 - **Measure:** log loss of the factor model minus log loss of the ratings-only model.
 - **Pass:** the whole 95% range is below zero, treating games that share a player as related.
 - **Size:** 150 players per band, up to five games each. If time runs out, at least 2,000 games are needed or the test does not run.
+- **Second question:** if the factors pass, do personal weights beat shared ones? Same rule: the whole 95% range must be below zero.
 - **Fail:** that becomes the headline, and the app goes back to ratings only.
 
 **Interim result, on the tuning players only:** log loss falls from 0.856 to 0.848 in cross-validation (difference −0.008, 95% range −0.012 to −0.005). This is flattering, because the same players helped choose the method. Most of a chess result still cannot be predicted before the game.
 
 **What drives it.** About 70% of the gain survives when each player's results are shuffled over time. So the factors mostly mark players who are better or worse than their rating suggests. They are not evidence that streaks change how someone plays. See the [validation report](reports/Validation.md).
+
+### Profit and loss by factor
+
+Each factor is treated like a trade. It leans towards one player before the game, every lean carries the same risk, and it earns points when the result beats the odds from ratings alone.
+
+![Factor profit and loss](docs/factor_pnl.png)
+
+Streaks, value, early captures, castling and opening results earned points on the tuning players. Session length and recent form did not.
+
+### Idiosyncratic risk
+
+A result splits like a stock's return.
+
+| Part | Like | Share of variance |
+|---|---|---|
+| Ratings and colour | Market | 0.9% |
+| 13 factors | Systematic factors | 1.5% |
+| Everything else | Idiosyncratic risk | 97.5% |
+
+Ratings explain little because chess.com pairs players of similar strength. Idiosyncratic risk is about ±48 points per 100 on a single game, which is almost exactly what the odds themselves imply (48.0 for both). So the model shows no sign of missing a large effect, although this part can still hide skill it does not measure. It averages out: a one standard deviation lean on all factors earns about 6 points per 100 games, so it takes roughly 250 games to tell that edge from chance.
+
+### Should weights differ by player?
+
+Splitting players into four playing styles gave almost the same weights in each and no clear gain. Fully separate weights per player would be noise, because a typical player has about 170 games. The middle way is partial pooling (`chessodds/personal.py`): everyone starts from the shared weights and moves as far as their own games, and their own factor covariance matrix, justify.
+
+On tuning players this lowers log loss by a further 0.0018 (95% range −0.0034 to −0.0002). Giving each player someone else's personal weights made the odds worse. It was the best of seven variants tried, so it is a second question in the final test, and the app does not use it yet.
 
 ### Does more regularisation help?
 
