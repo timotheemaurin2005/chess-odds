@@ -47,6 +47,8 @@ def test_final_sample_is_balanced_and_skips_tuning_players(tmp_path, monkeypatch
     db.executemany("INSERT INTO seen VALUES (?)", [(pid_of(n)[:10],) for n in names[:500]])
 
     def add(db, pid_of, name, band):
+        if rng.random() < 0.1:
+            raise RuntimeError("site down")
         added.append(name)
         near = [max(100, int(name.split("-")[0]) + rng.randrange(-200, 400)) for _ in range(20)]
         return [({"opp_post": r}, f"{r}-{name}{i}") for i, r in enumerate(near)]

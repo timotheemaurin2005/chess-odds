@@ -50,17 +50,23 @@ def collect(db, pid_of, per_band=PER_BAND, hours=HOURS):
         if pid in tried or db.execute("SELECT 1 FROM seen WHERE id = ?", (pid[:ID],)).fetchone():
             continue
         tried.add(pid)
-        band = seed_band(username)
-        if band is None or counts[band] >= min(per_band, min(counts.values()) + 15):
+        try:
+            band = seed_band(username)
+            if band is None or counts[band] >= min(per_band, min(counts.values()) + 15):
+                continue
+            parsed = add_seed(db, pid_of, username, band)
+            counts[band] += 1
+            random.shuffle(parsed)
+            for b, opponent in {band_of(row["opp_post"]): opponent for row, opponent in parsed}.items():
+                met[b].append(opponent)
+            drain(db, pid_of)
+        except RuntimeError as error:  # chess.com was down for a while: move on, and finish any queued opponents later
+            db.rollback()
+            print(error.__class__.__name__, "skipped one player", flush=True)
             continue
-        parsed = add_seed(db, pid_of, username, band)
-        random.shuffle(parsed)
-        for b, opponent in {band_of(row["opp_post"]): opponent for row, opponent in parsed}.items():
-            met[b].append(opponent)
-        counts[band] += 1
-        drain(db, pid_of)
         if sum(counts.values()) % 20 == 0:
             print(f"{(time.time() - start) / 60:.0f} min, players by band {counts}", flush=True)
+    drain(db, pid_of)
     return counts
 
 
