@@ -158,13 +158,19 @@ with findings:
         st.table(pd.DataFrame([{
             "Step": s["step"].capitalize() if i else "Ratings and colour",
             "Kept": ", ".join(LABELS[f] for f in s["kept"]) or
-                    ("Baseline" if not i else "Nothing" if s["added"] else "Not enough data yet"),
+                    ("Nothing" if i else "Baseline"),
             "Prediction error": f"{s['log_loss']:.4f}"} for i, s in enumerate(report["ladder"])]).set_index("Step"))
         st.caption(f"Lower error is better. Tested on {report['test_matchups']:,} later games. "
                    "The gains are real but small: most of a chess result cannot be predicted before the game.")
         st.image("docs/factor_payoffs.png")
         st.caption(f"Measured on {report['history_games']:,} games. Lines show 95% ranges. These are links, not causes.")
         st.image("docs/factor_weeks.png")
+    if Path("docs/summary.json").exists():
+        data = json.loads(Path("docs/summary.json").read_text())
+        st.subheader("The data")
+        st.table(pd.DataFrame(data["games"]).T.map(lambda v: f"{v:,.0f}" if abs(v) >= 100 or v == int(v) else f"{v:.1f}"))
+        st.image("docs/factor_correlations.png")
+        st.caption("How much the factors overlap. Two strongly linked factors share credit for the same results.")
     st.subheader("Do losing streaks matter?")
     if Path("docs/streaks.png").exists():
         st.image("docs/streaks.png")

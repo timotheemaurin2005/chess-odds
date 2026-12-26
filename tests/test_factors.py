@@ -17,8 +17,7 @@ def history(n=80, seed=0, pid="p"):
                      "tc": ["blitz", "rapid"][i % 5 == 0], "white": i % 2, "score": s, "post": rating, "opp_post": 1500.0,
                      "result": "win", "opening": ["C5", "B2", "D0"][i % 3], "plies": float(rng.integers(20, 120)),
                      "castle": float(rng.integers(4, 15)) if i % 4 else np.nan, "caps": float(rng.integers(0, 8)),
-                     "qtrade": float(rng.random() < 0.3), "low_time": float(rng.random() < 0.2),
-                     "accuracy": float(rng.uniform(50, 95)) if i % 3 else np.nan})
+                     "qtrade": float(rng.random() < 0.3), "low_time": float(rng.random() < 0.2)})
     return pd.DataFrame(rows)
 
 
@@ -29,7 +28,7 @@ def test_result_and_later_games_cannot_change_exposures():
     games = history()
     clean = exposures(games).set_index("gid").loc["p60", COLS].astype(float)
     changed = games.copy()
-    changed.loc[60:, ["score", "post", "opp_post", "plies", "caps", "qtrade", "castle", "accuracy"]] = [1, 2900, 100, 5, 9, 1, 1, 99]
+    changed.loc[60:, ["score", "post", "opp_post", "plies", "caps", "qtrade", "castle"]] = [1, 2900, 100, 5, 9, 1, 1]
     changed.loc[60:, "opening"] = "A0"
     pd.testing.assert_series_equal(exposures(changed).set_index("gid").loc["p60", COLS].astype(float), clean)
 

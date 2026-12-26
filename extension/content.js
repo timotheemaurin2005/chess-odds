@@ -1,17 +1,15 @@
 // Reads the ratings on the page and looks up how settled they are in chess.com's public API.
-// On finished games, "Why?" also looks up both players' recent games there. No help with moves.
+// "Why?" also looks up both players' recent games there. Finished games only: chess.com has not said whether it allows
+// this during play. No help with moves.
 (() => {
   const TAG = "pregame-odds";
   const TIME_CLASSES = ["bullet", "blitz", "rapid"];
 
-  // Pre-game rating. After a game the page shows the new rating and the change, so the change is taken off.
+  // Pre-game rating: the new rating less the change. The page only shows the change once a game is over.
   function readRating(player) {
-    const after = player.querySelector(".rating-score-rating");
-    const text = (after || player.querySelector('[data-user-block-part="rating"]'))?.textContent;
-    const rating = parseInt(text?.match(/\d{3,4}/)?.[0], 10);
-    if (!after) return rating;
+    const rating = parseInt(player.querySelector(".rating-score-rating")?.textContent.match(/\d{3,4}/)?.[0], 10);
     const change = player.querySelector(".rating-score-change")?.textContent.replace("−", "-");
-    return rating - (parseInt(change, 10) || 0);
+    return rating - parseInt(change, 10);
   }
 
   const username = (player) =>
@@ -42,11 +40,9 @@
     const [mine, theirs] = [readRating(bottom), readRating(top)];
     if (!TIME_CLASSES.includes(timeClass) || !mine || !theirs) return null;
     const colour = bottom.querySelector(".clock-white") ? "white" : bottom.querySelector(".clock-black") ? "black" : null;
-    // The rating change only appears once a game is over. chess.com has not said if insights are allowed during play.
-    const finished = Boolean(bottom.querySelector(".rating-score-change")?.textContent.trim());
     const id = Number(location.pathname.match(/\/game\/(?:live\/)?(\d+)/)?.[1]);
     const names = [username(bottom), username(top)];
-    return { bottom, mine, theirs, timeClass, colour, id, names, canExplain: finished && id > 0 && names.every(Boolean), rds: [deviation(bottom, timeClass), deviation(top, timeClass)] };
+    return { bottom, mine, theirs, timeClass, colour, id, names, canExplain: id > 0 && names.every(Boolean), rds: [deviation(bottom, timeClass), deviation(top, timeClass)] };
   }
 
   const monthBefore = (month) => {
@@ -141,8 +137,7 @@
     const old = document.querySelector(TAG);
     if (!game) return old?.remove();
     const key = [game.mine, game.theirs, game.timeClass, game.colour, ...game.rds, game.id, ...game.names, game.canExplain].join();
-    // A finished game has a rating row with room beside it; a third row would be cut off.
-    const home = game.bottom.querySelector(".rating-score-component") || game.bottom.querySelector(".player-tagline");
+    const home = game.bottom.querySelector(".rating-score-component");
     if (!home || (old?.dataset.key === key && old.parentElement === home)) return;
     old?.remove();
 
@@ -154,7 +149,7 @@
       + (k > 20 ? "Your rating is still settling, so it moves faster than usual." : "Rating changes are estimates.");
     const root = box.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
-      :host { display: block; margin-left: ${home.matches(".rating-score-component") ? 12 : 0}px; font: 600 12px/1.5 system-ui, sans-serif; color: #e8e6e3; white-space: nowrap; }
+      :host { display: block; margin-left: 12px; font: 600 12px/1.5 system-ui, sans-serif; color: #e8e6e3; white-space: nowrap; }
       span { margin-right: 10px; } b { font-weight: 600; } small { font-size: 12px; font-weight: 400; opacity: .8; }
       button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
       button:focus-visible { outline: 2px solid #8fd694; outline-offset: 2px; }

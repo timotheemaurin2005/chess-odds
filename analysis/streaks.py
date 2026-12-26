@@ -12,7 +12,7 @@ import pandas as pd
 
 from chessodds.factors import run_before
 from chessodds.features import SESSION_GAP, add_pre_ratings, expected
-from chessodds.fetch import COLUMNS, connect
+from chessodds.fetch import COLUMNS, DEV, connect
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
@@ -24,7 +24,7 @@ QUICK = 600
 def load():
     db = connect()
     parts = []
-    for i, (pid,) in enumerate(db.execute("SELECT pid FROM seeds").fetchall()):
+    for i, (pid,) in enumerate(db.execute(DEV).fetchall()):
         games = [dict(g) for g in db.execute(f"SELECT {', '.join(COLUMNS)} FROM games WHERE pid = ?", (pid,))]
         d = pd.DataFrame(add_pre_ratings(games))
         if d.empty:

@@ -19,7 +19,7 @@ Tests: `uv run pytest`
 
 ## Browser extension
 
-A small overlay that shows your odds and the points at stake next to your rating on a chess.com game page. It works in Chrome, Edge and Brave.
+A small overlay that shows what your odds and the points at stake were, next to your rating on a finished chess.com game. It works in Chrome, Edge and Brave.
 
 1. Download this project.
 2. Open `chrome://extensions` and turn on **Developer mode**.
@@ -27,7 +27,7 @@ A small overlay that shows your odds and the points at stake next to your rating
 
 It reads the two ratings, the time control and the colours already on the page. It looks up how settled each rating is in chess.com's public API, sends nothing anywhere else, collects nothing, and gives no help with moves.
 
-On finished games, **Why?** shows what moved the odds, from both players' games before that one. It covers rated games from this month and last, and is left off games in progress. Compatible with Chess.com; not affiliated with or endorsed by it.
+**Why?** shows what moved the odds, from both players' games before that one. It covers rated games from this month and last. Nothing appears during a game, because chess.com has not said whether that is allowed. Compatible with Chess.com; not affiliated with or endorsed by it.
 
 ## How it works
 

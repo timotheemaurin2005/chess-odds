@@ -11,7 +11,7 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 from chessodds.factors import LABELS as FACTOR_LABELS
 from chessodds.features import (BASE, FORM, STYLE, add_pre_ratings, columns, expected, game_features, k_factor,
                                 player_features)
-from chessodds.fetch import COLUMNS, connect
+from chessodds.fetch import COLUMNS, DEV_TARGETS, connect
 from chessodds.odds import PairModel
 
 matplotlib.use("Agg")
@@ -28,7 +28,7 @@ def build_dataset():
     db = connect()
     query = f"SELECT {', '.join(COLUMNS)} FROM games WHERE pid = ?"
     rows, points_rows = [], []
-    for t in db.execute("SELECT * FROM targets").fetchall():
+    for t in db.execute(DEV_TARGETS).fetchall():
         sides = {s: [dict(g) for g in db.execute(query, (t[s],))] for s in ("white", "black")}
         feats = {s: player_features(g, t["start"], t["tc"]) for s, g in sides.items()}
         if None in feats.values():

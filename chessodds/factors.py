@@ -9,7 +9,6 @@ from chessodds.features import (K_WEIGHT, MAX_SWING, MIN_HISTORY, SESSION_GAP, T
 
 WINDOW = 50  # past games used for averages
 OPENING_SHRINK = 10
-MIN_REVIEWED = 5
 
 # Fixed before any testing. The rating gap and White's edge live in PairModel; these are added on top.
 LADDER = {
@@ -19,7 +18,6 @@ LADDER = {
     "liquidity": ["session", "rest"],
     "style": ["early_captures", "queen_trades", "castling", "castle_move", "game_length", "time_trouble"],
     "openings": ["opening_edge"],
-    "quality": ["accuracy"],
 }
 FACTORS = [f for group in LADDER.values() for f in group]
 CONTROLS = ["white", "own_rating"]
@@ -28,7 +26,7 @@ LABELS = {
     "form10": "Last 10 games", "below_usual": "Below usual rating", "session": "Games this session",
     "rest": "Rest", "early_captures": "Early captures", "queen_trades": "Early queen trades",
     "castling": "Castles often", "castle_move": "Castles late", "game_length": "Long games",
-    "time_trouble": "Time trouble", "opening_edge": "Opening results", "accuracy": "Accuracy",
+    "time_trouble": "Time trouble", "opening_edge": "Opening results",
 }
 
 
@@ -106,7 +104,6 @@ def exposures(games):
         d[name] = past_mean(d[column], WINDOW, first)
     d["castling"] = past_mean(d.castle.notna(), WINDOW, first)
     d["opening_edge"] = opening_edge(d.pid, d.white, d.opening, d.surprise)
-    d["accuracy"] = past_mean(d.accuracy, WINDOW, first, MIN_REVIEWED)
     d["own_rating"] = d.pre
     # Live games never overlap for one player, so a negative gap means bad timestamps.
     d["usable"] = d.pre.notna() & (i - first >= MIN_HISTORY) & (gap >= 0)
@@ -168,7 +165,7 @@ def player_exposures(rows, start, tc, white, scale, beta):
     nxt = {**dict.fromkeys(past.columns), "gid": "next", "start": start, "end": start, "tc": tc, "white": int(white),
            "score": np.nan, "post": np.nan, "opp_post": np.nan, "opening": ""}
     d = pd.concat([past, pd.DataFrame([nxt])], ignore_index=True).assign(pid="me")
-    numeric = ["score", "post", "opp_post", "castle", "caps", "qtrade", "plies", "low_time", "accuracy"]
+    numeric = ["score", "post", "opp_post", "castle", "caps", "qtrade", "plies", "low_time"]
     d[numeric] = d[numeric].astype(float)
     d = exposures(d)
     return contributions(standardise(d[d.gid == "next"], scale), beta).iloc[0]

@@ -30,6 +30,13 @@ TARGETS_PER_SEED = 5
 COLUMNS = ["gid", "start", "end", "tc", "white", "score", "post", "opp_post", "result", "opening",
            "plies", "castle", "caps", "qtrade", "low_time", "accuracy"]
 
+# The first 1,006 players were used to build and tune everything. Later ones are kept for one final test, along with
+# only those of their games in which neither player appears anywhere in the tuning data.
+DEV = "SELECT pid FROM seeds WHERE rowid <= 1006"
+DEV_TARGETS = f"SELECT * FROM targets WHERE seed IN ({DEV})"
+SEEN = f"{DEV} UNION SELECT white FROM ({DEV_TARGETS}) UNION SELECT black FROM ({DEV_TARGETS})"
+FINAL_TARGETS = f"SELECT * FROM targets WHERE white NOT IN ({SEEN}) AND black NOT IN ({SEEN})"
+
 session = requests.Session()
 session.headers["User-Agent"] = "chess-odds-research/0.1"
 

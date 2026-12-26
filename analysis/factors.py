@@ -15,7 +15,7 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 from chessodds.factors import (CONTROLS, FACTORS, LABELS, LADDER, contributions, exposures, payoffs, regress, scaling,
                                standardise)
 from chessodds.features import BASE, rating_features
-from chessodds.fetch import COLUMNS, connect
+from chessodds.fetch import COLUMNS, DEV, DEV_TARGETS, connect
 from chessodds.model import MODEL, cluster_ci, conformal_threshold, export_extension, losses, score_of
 from chessodds.odds import PairModel
 
@@ -33,13 +33,14 @@ def load():
     """Exposures for every seed player's games, and the two-sided matchups."""
     db = connect()
     parts = []
-    for name, sql in [("seeds", "SELECT pid FROM seeds"),
-                      ("others", "SELECT white FROM targets UNION SELECT black FROM targets EXCEPT SELECT pid FROM seeds")]:
+    for name, sql in [("seeds", DEV),
+                      ("others", f"SELECT white FROM ({DEV_TARGETS}) UNION SELECT black FROM ({DEV_TARGETS}) EXCEPT {DEV}")]:
         d = exposures(pd.read_sql(f"SELECT pid, {', '.join(COLUMNS)} FROM games WHERE pid IN ({sql})", db).astype(
-            {c: float for c in ("score", "castle", "caps", "qtrade", "plies", "low_time", "accuracy")}))
+            {c: float for c in ("score", "castle", "caps", "qtrade", "plies", "low_time")}))
         parts.append(d[["pid", "gid", "start", "tc", "score", "usable", "pre", *CONTROLS, *FACTORS]].assign(seed=name == "seeds"))
     d = pd.concat(parts, ignore_index=True)
-    targets = pd.read_sql("SELECT gid, seed, white AS white_pid, black AS black_pid, start, tc, white_score FROM targets", db)
+    targets = pd.read_sql("SELECT gid, seed, white AS white_pid, black AS black_pid, start, tc, white_score "
+                          f"FROM ({DEV_TARGETS})", db)
     return d, targets
 
 
