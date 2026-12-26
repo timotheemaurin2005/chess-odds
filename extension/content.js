@@ -58,7 +58,7 @@
     return (await r.json()).games.map((g) => parseGame(g, name)).filter(Boolean);
   }
 
-  // [label, points] rows, or a sentence saying why there are none. Requests go one at a time, as chess.com asks.
+  // [label, points, family] rows, or a sentence saying why there are none. Requests go one at a time, as chess.com asks.
   async function explain(game) {
     const loaded = {};
     const load = async (name, month) => (loaded[name + month] ??= await monthOfGames(name, month));
@@ -111,17 +111,29 @@
         panel.textContent = rows;
         return;
       }
-      const table = document.createElement("table");
-      table.createCaption().textContent = "What moved your odds";
+      const makeTable = (lines) => {
+        const table = document.createElement("table");
+        for (const [label, value] of lines) {
+          const row = table.insertRow();
+          row.insertCell().textContent = label;
+          row.insertCell().textContent = value;
+        }
+        return table;
+      };
+      const families = {};
+      for (const [, value, family] of rows) families[family] = (families[family] || 0) + value;
       const total = 50 + rows.reduce((sum, [, v]) => sum + v, 0);
-      for (const [label, value] of [["Even game", "50.0"], ...rows.map(([l, v]) => [l, signed(v, 1)]), ["Your expected score", total.toFixed(1)]]) {
-        const row = table.insertRow();
-        row.insertCell().textContent = label;
-        row.insertCell().textContent = value;
-      }
+      const table = makeTable([["Even game", "50.0"], ...Object.entries(families).map(([l, v]) => [l, signed(v, 1)]),
+        ["Your expected score", total.toFixed(1)]]);
+      table.className = "total";
+      table.createCaption().textContent = "What moved your odds";
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "Show every factor";
+      details.append(summary, makeTable(rows.slice(2).map(([l, v]) => [l, signed(v, 1)])));
       const note = document.createElement("p");
       note.textContent = "Points per 100 games, from what was known before this one. These are links, not causes.";
-      panel.replaceChildren(table, note);
+      panel.replaceChildren(table, details, note);
     });
     root.append(button, panel);
   }
@@ -155,8 +167,8 @@
       button:focus-visible { outline: 2px solid #8fd694; outline-offset: 2px; }
       [popover] { position: fixed; inset: auto; width: 236px; margin: 0; padding: 12px; border: 1px solid #55524d; border-radius: 6px; background: #262421; color: #e8e6e3; font-weight: 400; white-space: normal; }
       table { width: 100%; border-collapse: collapse; } caption { font-weight: 600; text-align: left; padding-bottom: 4px; }
-      td:last-child { text-align: right; font-variant-numeric: tabular-nums; } tr:last-child td { font-weight: 600; border-top: 1px solid #55524d; }
-      p { margin: 8px 0 0; opacity: .8; }
+      td:last-child { text-align: right; font-variant-numeric: tabular-nums; } .total tr:last-child td { font-weight: 600; border-top: 1px solid #55524d; }
+      p { margin: 8px 0 0; opacity: .8; } summary { margin-top: 8px; cursor: pointer; }
       .win b { color: #8fd694; } .loss b { color: #f0a08a; }
     </style>`;
     for (const [name, p, change] of [["Win", win, points[0]], ["Draw", draw, points[1]], ["Loss", loss, points[2]]]) {

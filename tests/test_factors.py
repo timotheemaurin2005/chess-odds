@@ -1,10 +1,11 @@
 import numpy as np
 import pandas as pd
 
-from chessodds.factors import (CONTROLS, FACTORS, contributions, exposures, payoffs, player_exposures, regress,
-                               scaling, standardise)
+from analysis.final_test import paired_range
+from chessodds.factors import (CONTROLS, FACTORS, contributions, exposures, joint_payoffs, player_exposures, scaling,
+                               shrink, standardise, weekly_payoffs)
 from chessodds.features import BASE, add_pre_ratings, expected, k_factor
-from chessodds.odds import PairModel, breakdown, odds
+from chessodds.odds import PairModel, breakdown, by_family, odds
 
 
 def history(n=80, seed=0, pid="p"):
@@ -60,37 +61,67 @@ def test_app_uses_the_same_exposures():
     assert np.allclose(app, want)
 
 
-def panel(payoff, n=40000):
-    rng = np.random.default_rng(0)
+def panel(payoff, n=40000, seed=0):
+    rng = np.random.default_rng(seed)
     z = pd.DataFrame(rng.normal(size=(n, len(COLS))), columns=COLS)
     d = pd.DataFrame({"pid": rng.integers(0, 300, n), "start": rng.uniform(0, 8 * 7 * 86400, n),
                       "score": (rng.random(n) < 0.5 + payoff / 100 * z.form10).astype(float)})
     return d, z
 
 
-def test_known_payoff_is_recovered():
+def test_known_weight_is_recovered_and_noise_is_shrunk():
     d, z = panel(3)
-    table, weekly = payoffs(d, z, FACTORS)
-    assert abs(table.payoff.form10 - 3) < 0.8 and table.t.form10 > 8 and len(weekly) == 8
-    assert abs(table.weekly_payoff.form10 - 3) < 0.8
+    beta, cov = joint_payoffs(d, z)
+    weekly = weekly_payoffs(d, z)
+    assert abs(beta.form10 - 3) < 0.8 and beta.form10 / np.sqrt(cov[FACTORS.index("form10")][FACTORS.index("form10")]) > 8
+    assert len(weekly) == 8 and abs(weekly.form10.mean() - 3) < 0.8
+    t = []
+    for seed in range(20):
+        d, z = panel(0, 5000, seed)
+        beta, cov = joint_payoffs(d, z)
+        t += list(beta.abs() / np.sqrt(np.diag(cov)))
+        assert shrink(beta, cov)[0].abs().sum() < beta.abs().sum()
+    assert np.mean(np.array(t) > 1.96) < 0.1 and np.mean(np.array(t) > 3) < 0.02  # 5% and 0.3% expected
 
 
-def test_noise_rarely_passes():
-    d, z = panel(0)
-    assert (payoffs(d, z, FACTORS)[0].t.abs() > 3).sum() == 0
+def test_shrink_pulls_noisier_weights_harder():
+    beta = pd.Series([1.0, 1.0, -1.0, 0.8], list("abcd"))
+    small, tau = shrink(beta, np.diag([0.01, 1.0, 0.01, 0.01]))
+    assert 0.9 < small.a < 1 and 0 < small.b < 0.6 and tau > 0
+
+
+def test_active_players_do_not_dominate():
+    rng = np.random.default_rng(0)
+    pid = np.r_[np.repeat(range(5), 8000), np.repeat(range(5, 405), 100)]
+    z = pd.DataFrame(rng.normal(size=(80000, len(COLS))), columns=COLS)
+    effect = np.where(pid < 5, 0, 0.04)  # only occasional players respond to form
+    d = pd.DataFrame({"pid": pid, "start": 0.0, "score": (rng.random(80000) < 0.5 + effect * z.form10).astype(float)})
+    assert joint_payoffs(d, z)[0].form10 > 2.8  # 2.0 if every game counted equally
 
 
 def test_clustering_widens_errors_for_repeated_players():
     rng = np.random.default_rng(0)
     pid = np.repeat(np.arange(200), 50)
     x, noise = (np.repeat(rng.normal(size=200), 50) for _ in range(2))
-    y, X = noise + rng.normal(size=10000), pd.DataFrame({"x": x})
-    assert abs(regress(y, X, pid)[1].x) < abs(regress(y, X, np.arange(10000))[1].x) / 3
+    z = pd.DataFrame(rng.normal(size=(10000, len(COLS))), columns=COLS).assign(form10=x)
+    d = pd.DataFrame({"start": 0.0, "score": noise + rng.normal(size=10000)})
+    i = FACTORS.index("form10")
+    grouped, single = (joint_payoffs(d.assign(pid=p), z)[1][i, i] for p in (pid, np.arange(10000)))
+    assert grouped > 9 * single
+
+
+def test_paired_range_matches_the_slow_formula():
+    rng = np.random.default_rng(1)
+    a, b, d = rng.integers(0, 12, 60), rng.integers(12, 24, 60), rng.normal(size=60)
+    mean, (low, high) = paired_range(d, a, b)
+    u = d - d.mean()
+    shared = (a[:, None] == a) | (b[:, None] == b)
+    assert np.isclose((high - low) / 3.92, np.sqrt((u[:, None] * u * shared).sum()) / 60)
 
 
 def test_breakdown_adds_up_to_the_odds():
     m = PairModel(factors=True)
-    m.theta, m.avg_range, m.scale = np.array([0.1, 0.8, -2, 0, 0, 0, 0.1]), (0, 2), 1
+    m.theta, m.avg_range, m.scale = np.array([0.1, 0.8, -2, 0, 0, 0, 0.1, 1]), (0, 2), 1
     beta = {"loss_streak": -1.0, "early_captures": 0.7}
     saved = {"full": {"model": m, "columns": [*BASE, "factor_gap"], "beta": beta}}
     me, opp = ({"rating": r, "factors": {c: dict(zip(beta, v)) for c in (True, False)}}
@@ -99,5 +130,6 @@ def test_breakdown_adds_up_to_the_odds():
         win, draw, _ = odds(saved, me, opp, "blitz", colour, history=True)
         parts = breakdown(saved, me, opp, "blitz", colour)
         assert np.isclose(50 + sum(parts.values()), 100 * (win + draw / 2))
+        assert np.isclose(sum(by_family(saved, parts).values()), sum(parts.values()))
         assert parts["Rating"] > 0 > parts["Losing streak"] and parts["Early captures"] > 0
     assert abs(breakdown(saved, me, opp, "blitz")["Losing streak"] + 2.5) < 0.3  # points mean points

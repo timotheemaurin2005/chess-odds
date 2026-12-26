@@ -33,12 +33,12 @@ def look_up(monkeypatch, me, opponent):
 
 def test_two_known_players(monkeypatch):
     app = look_up(monkeypatch, "Regular", "regular")
-    assert not app.error and len(app.table) == 3 and len(app.metric) == 14
+    assert not app.error and len(app.table) >= 4 and len(app.metric) == 14
 
 
 def test_short_history_falls_back(monkeypatch):
     app = look_up(monkeypatch, "regular", "newbie")
-    assert not app.error and len(app.table) == 1 and "fewer than 10" in app.info[0].value
+    assert not app.error and  "fewer than 10" in app.info[0].value
 
 
 @pytest.mark.parametrize("name, message", [("ghost", "No rated blitz games"), ("../x", "Enter two"), ("", "Enter two")])

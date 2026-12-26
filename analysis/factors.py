@@ -1,6 +1,7 @@
-"""Climb from a one-factor "CAPM" to a full factor model of chess results. Usage: python -m analysis.factors
+"""Fit the factor model on the tuning players. Usage: python -m analysis.factors (after chessodds.model)
 
-Payoffs come from players' own games before SPLIT. Everything is judged on later games.
+Weights come from players' own games, shrunk with empirical Bayes. Comparisons use later games of players left out of the
+fitting. Players kept for the final test are never read here; see analysis/final_test.py.
 """
 import json
 from datetime import datetime, timezone
@@ -10,172 +11,156 @@ import joblib
 import matplotlib
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import HistGradientBoostingClassifier
 
-from chessodds.factors import (CONTROLS, FACTORS, LABELS, LADDER, contributions, exposures, payoffs, regress, scaling,
-                               standardise)
+from chessodds.factors import (CONTROLS, FACTORS, FAMILIES, LABELS, LADDER, balance, contributions, exposures, joint_payoffs, scaling,
+                               shrink, standardise, weekly_payoffs)
 from chessodds.features import BASE, rating_features
 from chessodds.fetch import COLUMNS, DEV, DEV_TARGETS, connect
-from chessodds.model import MODEL, cluster_ci, conformal_threshold, export_extension, losses, score_of
+from chessodds.model import MODEL, cluster_ci, conformal_threshold, export_extension, losses
 from chessodds.odds import PairModel
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-SPLIT = datetime(2026, 12, 1, tzinfo=timezone.utc).timestamp()
+FOLDS = 5
+CUTS = [datetime(2026, m, d, tzinfo=timezone.utc).timestamp() for m, d in ((11, 8), (11, 22), (12, 6), (12, 31))]
 MIN_T = 3
-MIN_COVERAGE = 0.1
-CLASHES = [("early_captures", "time_trouble"), ("queen_trades", "early_captures"), ("game_length", "time_trouble")]
+FACTOR_BASE = [*BASE, "factor_gap"]
 ORANGE, BLUE, GREY = "#d1652c", "#1f6feb", "#8a8f98"
 
 
-def load():
-    """Exposures for every seed player's games, and the two-sided matchups."""
-    db = connect()
-    parts = []
-    for name, sql in [("seeds", DEV),
-                      ("others", f"SELECT white FROM ({DEV_TARGETS}) UNION SELECT black FROM ({DEV_TARGETS}) EXCEPT {DEV}")]:
-        d = exposures(pd.read_sql(f"SELECT pid, {', '.join(COLUMNS)} FROM games WHERE pid IN ({sql})", db).astype(
-            {c: float for c in ("score", "castle", "caps", "qtrade", "plies", "low_time")}))
-        parts.append(d[["pid", "gid", "start", "tc", "score", "usable", "pre", *CONTROLS, *FACTORS]].assign(seed=name == "seeds"))
-    d = pd.concat(parts, ignore_index=True)
-    targets = pd.read_sql("SELECT gid, seed, white AS white_pid, black AS black_pid, start, tc, white_score "
-                          f"FROM ({DEV_TARGETS})", db)
-    return d, targets
+def read_exposures(db, players):
+    d = exposures(pd.read_sql(f"SELECT pid, {', '.join(c for c in COLUMNS if c != 'accuracy')} FROM games WHERE pid IN ({players})",
+                              db).astype({c: float for c in ("score", "castle", "caps", "qtrade", "plies", "low_time")}))
+    return d[["pid", "gid", "start", "tc", "score", "usable", "pre", "unsettled", *CONTROLS, *FACTORS]]
 
 
-def matchups(d, targets, z):
-    """One row per target game with ratings and both players' standardised exposures."""
-    table = pd.concat([d[["pid", "gid", "pre", "unsettled"]].rename(columns={"unsettled": "swing"}), z], axis=1)
+def load_matchups(db, targets_sql):
+    """One row per game with both players' ratings and raw exposures."""
+    targets = pd.read_sql(f"SELECT gid, seed, white AS w, black AS b, start, tc, white_score FROM ({targets_sql})", db)
+    d = read_exposures(db, f"SELECT white FROM ({targets_sql}) UNION SELECT black FROM ({targets_sql})")
+    d = d[d.gid.isin(targets.gid)].drop(columns=["start", "tc", "score", "usable"])
     m = targets
-    for side in ("white", "black"):
-        t = table.rename(columns={c: f"{side[0]}_{c}" for c in table if c not in ("pid", "gid")})
-        m = m.merge(t, left_on=["gid", f"{side}_pid"], right_on=["gid", "pid"]).drop(columns="pid")
+    for side in "wb":
+        m = m.merge(d.rename(columns={c: f"{side}_{c}" for c in d if c not in ("pid", "gid")}),
+                    left_on=["gid", side], right_on=["gid", "pid"]).drop(columns="pid")
     m = m[m.w_pre.notna() & m.b_pre.notna()].sort_values("start", ignore_index=True)
-    k = 16 * np.exp(m[["w_swing", "b_swing"]])
-    base = [rating_features(*r) for r in zip(m.w_pre, m.b_pre, m.tc, k.w_swing, k.b_swing)]
+    k = 16 * np.exp(m[["w_unsettled", "b_unsettled"]])
+    base = [rating_features(*r) for r in zip(m.w_pre, m.b_pre, m.tc, k.w_unsettled, k.b_unsettled)]
     return pd.concat([m, pd.DataFrame(base)], axis=1).assign(y=(2 * m.white_score).astype(int))
 
 
-def factor_gap(m, beta):
-    names = list(beta)
-    b = np.array([beta[n] for n in names])
-    return m[[f"w_{n}" for n in names]].to_numpy() @ b - m[[f"b_{n}" for n in names]].to_numpy() @ b if names else np.zeros(len(m))
+def factor_gap(m, scale, beta):
+    """White's factor points minus Black's."""
+    points = [contributions(standardise(m[["tc", *(f"{s}_{c}" for c in CONTROLS + FACTORS)]].rename(columns=lambda c: c.removeprefix(f"{s}_")),
+                                        scale), beta).sum(axis=1).to_numpy() for s in "wb"]
+    return points[0] - points[1]
 
 
-def judge(train, test, beta, extra=()):
-    """Fit on earlier matchups, return log loss per later matchup and the predictions."""
-    model = PairModel(extra, factors=True).fit(train.assign(factor_gap=factor_gap(train, beta)), train.y)
-    p = model.predict_proba(test.assign(factor_gap=factor_gap(test, beta)))
-    return losses(p, test.y.to_numpy()), p, model
+def fold_of(pid):
+    return pid.map(lambda p: int(p[:8], 16) % FOLDS).to_numpy()
+
+
+def weights(panel):
+    """Scale, plain and shrunk weights, and their t-stats."""
+    scale = scaling(panel)
+    beta, cov = joint_payoffs(panel, standardise(panel, scale))
+    shrunk, tau = shrink(beta, cov)
+    return scale, beta, shrunk, beta / np.sqrt(np.diag(cov)), tau
+
+
+def compare(panel):
+    """Out-of-sample gain on later games of left-out players, per method and per rung of the family ladder.
+
+    The gain is the drop in squared error (points per 100 games, squared) against no factors at all.
+    """
+    fold, rows = fold_of(panel.pid), []
+    for start, end in zip(CUTS, CUTS[1:]):
+        for k in range(FOLDS):
+            a = panel[(panel.start < start) & (fold != k)]
+            v = panel[(panel.start >= start) & (panel.start < end) & (fold == k)]
+            scale, plain, shrunk, t, _ = weights(a)
+            tests = {"Shrunk, all factors": shrunk, "Least squares, all factors": plain, f"Cutoff at t > {MIN_T}": plain.where(t.abs() > MIN_T, 0)}
+            seen = []
+            for family, names in LADDER.items():
+                seen += names
+                tests[f"+ {FAMILIES[family]}"] = shrunk.where(shrunk.index.isin(seen), 0)
+            z = standardise(v, scale)
+            w = balance(v)
+            W = np.column_stack([np.ones(len(v)), z[CONTROLS]]) * np.sqrt(w)[:, None]
+            y = 100 * v.score.to_numpy(float) * np.sqrt(w)
+            y = y - W @ np.linalg.lstsq(W, y, rcond=None)[0]
+            for name, b in tests.items():
+                s = z[FACTORS].to_numpy() @ b.to_numpy() * np.sqrt(w)
+                s = s - W @ np.linalg.lstsq(W, s, rcond=None)[0]
+                rows.append(pd.DataFrame({"name": name, "pid": v.pid.to_numpy(), "gain": y ** 2 - (y - s) ** 2, "sy": s * y, "ss": s * s, "w": w}))
+    d = pd.concat(rows)
+    return {name: {"gain": g.gain.sum() / g.w.sum(), "ci": [x / g.w.mean() for x in cluster_ci(g.gain, g.pid)], "slope": g.sy.sum() / max(g.ss.sum(), 1e-9)}
+            for name, g in d.groupby("name", sort=False)}
 
 
 def main():
-    d, targets = load()
-    history = d[d.seed & d.usable]
-    early, late = history[history.start < SPLIT], history[history.start >= SPLIT]
-    scale = scaling(early)
-    coverage = early[FACTORS].notna().mean()
-    factors = [f for f in FACTORS if coverage[f] >= MIN_COVERAGE]
-    z_early, z_late = standardise(early, scale), standardise(late, scale)
-    m = matchups(d, targets, standardise(d, scale))
-    train, test = m[m.start < SPLIT], m[m.start >= SPLIT].reset_index(drop=True)
+    db = connect()
+    d = read_exposures(db, DEV)
+    panel = d[d.usable].reset_index(drop=True)
+    m = load_matchups(db, DEV_TARGETS)
 
-    capm, p_capm, _ = judge(train, test, {})
-    steps = [{"step": "CAPM: ratings and White", "added": [], "kept": [], "log_loss": capm.mean(), "vs_capm": 0.0,
-              "vs_capm_ci": [0, 0], "score_mse": ((score_of(p_capm) - test.y / 2) ** 2).mean()}]
-    kept, previous = [], capm.mean()
-    for group, names in LADDER.items():
-        names = [n for n in names if n in factors]
-        table, _ = payoffs(early, z_early, kept + names)
-        strong = [n for n in names if abs(table.t[n]) > MIN_T]
-        trial = kept + strong
-        table, _ = payoffs(early, z_early, trial)
-        loss, p, _ = judge(train, test, table.payoff[trial].to_dict())
-        ok = bool(strong) and loss.mean() <= previous
-        steps.append({"step": group, "added": names, "strong": strong, "kept": strong if ok else [], "log_loss": loss.mean(),
-                      "vs_capm": (loss - capm).mean(), "vs_capm_ci": cluster_ci(loss - capm, test.seed),
-                      "score_mse": ((score_of(p) - test.y / 2) ** 2).mean()})
-        if ok:
-            kept, previous = trial, loss.mean()
+    # Matchup scores use weights from other players, so the calibration of the score is not flattered by its own games.
+    fold, gap = fold_of(m.seed), np.zeros(len(m))
+    panel_fold = fold_of(panel.pid)
+    for k in range(FOLDS):
+        scale, _, shrunk, _, _ = weights(panel[panel_fold != k])
+        gap[fold == k] = factor_gap(m[fold == k], scale, shrunk.to_dict())
+    m["factor_gap"] = gap
+    y, p = m.y.to_numpy(), {}
+    for name, cols, factors in (("ratings", BASE, False), ("full", FACTOR_BASE, True)):
+        p[name] = np.zeros((len(m), 3))
+        for k in range(FOLDS):
+            p[name][fold == k] = PairModel(factors=factors).fit(m[fold != k], y[fold != k]).predict_proba(m[fold == k])
+    diff = losses(p["full"], y) - losses(p["ratings"], y)
 
-    everything, weekly = payoffs(early, z_early, factors)
-    final, _ = payoffs(early, z_early, kept)
-    beta = final.payoff[kept].to_dict()
-
-    # Does the factor score hold up on the players' own later games? A slope of 1 means payoffs carried over in full.
-    later = {}
-    for name, b in (("kept", beta), ("all", everything.payoff[factors].to_dict())):
-        if b:
-            s = pd.DataFrame({"factor_score": contributions(z_late, b).sum(axis=1), **z_late[CONTROLS]})
-            slope, t = regress(100 * late.score.to_numpy(float), s, late.pid)
-            later[name] = {"slope": slope.factor_score, "t": t.factor_score, "spread": s.factor_score.std()}
-
-    best, _, _ = judge(train, test, beta)
-    clash = {}
-    for a, b in CLASHES:
-        clash[f"d_{a}_x_{b}"] = lambda x, a=a, b=b: x[f"w_{a}"] * x[f"b_{b}"] - x[f"b_{a}"] * x[f"w_{b}"]
-    loss, _, _ = judge(train.assign(**clash), test.assign(**clash), beta, list(clash))
-    benchmark = {"style clashes": loss}
-    cols = BASE + [f"{s}_{f}" for f in factors for s in "wb"]
-    trees = HistGradientBoostingClassifier(learning_rate=0.03, max_iter=120, max_leaf_nodes=6, min_samples_leaf=80,
-                                           l2_regularization=10, random_state=0).fit(train[cols], train.y)
-    benchmark["boosted trees"] = losses(trees.predict_proba(test[cols]), test.y.to_numpy())
-
-    y = 100 * early.score.to_numpy(float)
-    def explained(cols):
-        A = np.column_stack([np.ones(len(z_early)), z_early[cols]])
-        return 1 - ((y - A @ np.linalg.lstsq(A, y, rcond=None)[0]) ** 2).sum() / ((y - y.mean()) ** 2).sum()
-    gap = np.column_stack([np.ones(len(m)), m["diff"].clip(-1, 1)])
-    ym = m.y / 2
-    r2_gap = 1 - ((ym - gap @ np.linalg.lstsq(gap, ym, rcond=None)[0]) ** 2).sum() / ((ym - ym.mean()) ** 2).sum()
-
-    out = {"history_games": len(early), "later_games": len(late), "players": int(early.pid.nunique()),
-           "train_matchups": len(train), "test_matchups": len(test), "weeks": len(weekly),
-           "coverage": coverage.to_dict(), "payoffs": everything.T.to_dict(), "ladder": steps, "kept": beta, "later_games_check": later,
-           "benchmarks": {k: {"log_loss": v.mean(), "vs_capm": (v - capm).mean(), "vs_capm_ci": cluster_ci(v - capm, test.seed),
-                              "vs_kept": (v - best).mean(), "vs_kept_ci": cluster_ci(v - best, test.seed)}
-                          for k, v in benchmark.items()},
-           "explained": {"rating gap (matchups)": r2_gap, "White": explained(["white"]),
-                         "White and all factors": explained(["white", "own_rating", *factors])}}
-    Path("docs/factors.json").write_text(json.dumps(out, indent=2, default=float))
-    plots(everything.loc[factors], weekly[factors], kept)
+    scale, plain, shrunk, t, tau = weights(panel)
+    weekly = weekly_payoffs(panel, standardise(panel, scale))
+    table = pd.DataFrame({"plain": plain, "t": t, "weight": shrunk, "weekly_mean": weekly.mean(),
+                          "weekly_t": weekly.mean() / (weekly.std() / np.sqrt(len(weekly))), "weeks_same_sign": (np.sign(weekly) == np.sign(plain)).mean()})
 
     saved = joblib.load(MODEL)
-    saved.pop("full", None)
-    if kept:
-        fit = m[m.start < SPLIT + 7 * 86400]
-        rest = m[m.start >= SPLIT + 7 * 86400]
-        fit, rest = (x.assign(factor_gap=factor_gap(x, beta)) for x in (fit, rest))
-        model = PairModel(factors=True).fit(fit, fit.y)
-        saved["full"] = {"model": model, "columns": [*BASE, "factor_gap"], "beta": beta, "scale": scale,
-                         "threshold": conformal_threshold(model.predict_proba(rest), rest.y.to_numpy())}
+    ratings, full = PairModel().fit(m, y), PairModel(factors=True).fit(m, y)
+    saved["ratings"] = {"model": ratings, "columns": BASE, "threshold": conformal_threshold(p["ratings"], y)}
+    saved["full"] = {"model": full, "columns": FACTOR_BASE, "beta": shrunk.to_dict(), "scale": scale,
+                     "threshold": conformal_threshold(p["full"], y)}
     joblib.dump(saved, MODEL)
-
-    print({k: v for k, v in out.items() if k in ("history_games", "later_games", "players", "train_matchups", "test_matchups",
-                                                 "weeks", "kept", "later_games_check", "benchmarks", "explained")})
-    print(everything.assign(coverage=coverage).round(2).to_string())
-    print(pd.DataFrame(steps).round(4).to_string())
     export_extension(saved)
 
+    out = {"history_games": len(panel), "players": int(panel.pid.nunique()), "matchups": len(m), "weeks": len(weekly), "tau": tau,
+           "factor_weight": full.theta[7], "factors": table.T.to_dict(), "comparison": compare(panel),
+           "tuning_matchups": {"ratings_log_loss": losses(p["ratings"], y).mean(), "factors_log_loss": losses(p["full"], y).mean(),
+                               "difference": diff.mean(), "ci": cluster_ci(diff, m.seed)}}
+    Path("docs/factors.json").write_text(json.dumps(out, indent=2, default=float))
+    plots(table, weekly)
+    print({k: out[k] for k in ("history_games", "players", "matchups", "weeks", "tau", "factor_weight", "tuning_matchups")})
+    print(table.round(2).to_string())
+    print(pd.DataFrame(out["comparison"]).T.to_string())
 
-def plots(table, weekly, kept):
-    t = table.sort_values("payoff")
+
+def plots(table, weekly):
+    t = table.sort_values("weight")
+    at = np.arange(len(t))
     fig, ax = plt.subplots(figsize=(7, 5.5))
-    ax.barh([LABELS[f] for f in t.index], t.payoff, xerr=1.96 * (t.payoff / t.t).abs(),
-            color=[ORANGE if f in kept else "#c9ced6" for f in t.index], ecolor=GREY)
+    ax.barh(at, t.weight, color=ORANGE, label="Shrunk weight, used in the model")
+    ax.errorbar(t.plain, at, xerr=1.96 * (t.plain / t.t).abs(), fmt="o", color="#4a4f57", ms=4, lw=1, label="Raw estimate and 95% range")
+    ax.set_yticks(at, [LABELS[f] for f in t.index])
     ax.axvline(0, color=GREY, lw=1)
     ax.set(xlabel="Points per 100 games, for one standard deviation more", title="What each factor is worth")
-    ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=ORANGE), plt.Rectangle((0, 0), 1, 1, color="#c9ced6")],
-              labels=["Kept in the model", "Not kept"], frameon=False, loc="lower right")
+    ax.legend(frameon=False, loc="lower right")
     finish(fig, ax, "docs/factor_payoffs.png")
 
-    show = t.payoff.abs().sort_values().index[-4:]
+    show = t.weight.abs().sort_values().index[-4:]
     fig, ax = plt.subplots(figsize=(7, 4.5))
     for f, colour in zip(show, [GREY, "#2e8b57", BLUE, ORANGE]):
         ax.plot(range(1, len(weekly) + 1), weekly[f], "o-", label=LABELS[f], color=colour)
     ax.axhline(0, color="#c0c4cc", lw=1)
-    ax.set(xlabel="Week", ylabel="Points per 100 games", title="Do the largest payoffs hold up week to week?")
+    ax.set(xlabel="Week", ylabel="Points per 100 games", title="Do the largest effects hold up week to week?")
     ax.legend(frameon=False)
     finish(fig, ax, "docs/factor_weeks.png")
 

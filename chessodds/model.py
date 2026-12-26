@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingClassifier
 
-from chessodds.factors import LABELS as FACTOR_LABELS
+from chessodds.factors import FAMILY_OF, LABELS as FACTOR_LABELS
 from chessodds.features import (BASE, FORM, STYLE, add_pre_ratings, columns, expected, game_features, k_factor,
                                 player_features)
 from chessodds.fetch import COLUMNS, DEV_TARGETS, connect
@@ -161,12 +161,9 @@ def fit_points(p):
                      **{f"p90_error_{k}": v.quantile(0.9) for k, v in err.items()}}
 
 
-OVERLAY_FACTORS = {"loss_streak", "win_streak", "early_captures", "game_length"}  # the ones extension/odds.js can compute
-
-
 def export_extension(saved):
     """Write the ratings model, and the factor model if there is one, as plain numbers for the browser extension."""
-    names = ["white_edge", "slope", "draw", "draw_avg", "draw_blitz", "draw_rapid", "fade"]
+    names = ["white_edge", "slope", "draw", "draw_avg", "draw_blitz", "draw_rapid", "fade", "factor_weight"]
 
     def numbers(m):
         return {**dict(zip(names, m.theta.tolist())), "avg_range": list(map(float, m.avg_range))}
@@ -174,11 +171,9 @@ def export_extension(saved):
     model = {**numbers(saved["ratings"]["model"]), "k": saved["k"]}
     if "full" in saved:
         full = saved["full"]
-        if missing := set(full["beta"]) - OVERLAY_FACTORS:
-            raise ValueError(f"Add {sorted(missing)} to exposures() in extension/odds.js, then to OVERLAY_FACTORS.")
         mean, sd = full["scale"]
         model["full"] = {**numbers(full["model"]), "factors": [
-            {"name": f, "label": FACTOR_LABELS[f], "payoff": float(b), "mean": mean[f].to_dict(), "sd": sd[f].to_dict()}
+            {"name": f, "label": FACTOR_LABELS[f], "family": FAMILY_OF[f], "payoff": float(b), "mean": mean[f].to_dict(), "sd": sd[f].to_dict()}
             for f, b in full["beta"].items()]}
     Path("extension/model.js").write_text(
         "// Written by `python -m chessodds.model` and `python -m analysis.factors`. Do not edit.\n"

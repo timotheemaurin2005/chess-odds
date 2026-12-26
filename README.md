@@ -41,20 +41,30 @@ It reads the two ratings, the time control and the colours already on the page. 
 
 ## A factor model of chess
 
-Results are split into factors the way a multi-asset model splits returns. Ratings are the market. Losing streaks are momentum, playing below your usual rating is value, rest is liquidity, and early captures or long games are style.
+Results are split into factors the way a multi-asset model splits returns. Ratings are the market. Streaks and recent form are momentum, playing below your usual rating is value, rest and session length are liquidity, early captures or long games are style, and results in your usual openings are the fifth family.
 
 1. **Exposures.** Each factor is measured from a player's earlier games only.
-2. **Payoffs.** Scores are regressed on all factors, pooled with player-clustered errors and week by week (Fama-MacBeth).
-3. **Ladder.** Groups are added one at a time. A factor stays only if its t-stat is above 3 and it does not worsen predictions of later games.
-4. **Breakdown.** The app and extension show what each factor adds, in points per 100 games. The parts add up exactly.
+2. **Weights.** Scores are regressed on all 13 factors at once, with week dummies and errors clustered by player. Each player's games are weighted by 1/√(number of games), so a few very active players do not set every weight.
+3. **Shrinkage.** Every factor stays in. Noisy weights are pulled towards zero with empirical Bayes, following [Jensen, Kelly and Pedersen (2023)](<reports/Chess factor weights and correlations.md>). A cutoff at t > 3 gave about half the gain.
+4. **Two players.** The odds use one player's factor score minus the other's, times one fitted multiplier.
+5. **Breakdown.** The app and extension show what each factor family adds, in points per 100 games. The parts add up exactly.
 
-Interim results: losing streaks, early captures and long games stay. The gain over ratings is real but small, and most of a result cannot be predicted before the game.
+### The final test
+
+The model was tuned on the first 1,006 sampled players. Matchups where neither player appears in the tuning data are kept for one test, run once by `analysis/final_test.py`. The model and this pass mark are committed before those games are used:
+
+- **Measure:** log loss of the factor model minus log loss of the ratings-only model.
+- **Pass:** the whole 95% range is below zero, treating games that share a player as related.
+- **Fail:** that becomes the headline, and the app goes back to ratings only.
+
+**Interim result, on the tuning players only:** log loss falls from 0.856 to 0.848 in cross-validation (difference −0.008, 95% range −0.012 to −0.005). This is flattering, because the same players helped choose the method. Most of a chess result still cannot be predicted before the game.
 
 ![What each factor is worth](docs/factor_payoffs.png)
 
 ## Limits
 
-- The later games that test the factors also helped choose them, so the measured gain is slightly flattering.
+- Until the final test is run, the measured gain comes from players who also helped choose the method.
+- Factors matter less for very active players than for occasional ones. The model uses one average weight.
 - Factor payoffs are associations. Capturing early does not necessarily win games.
 - Matchmaking pairs similar ratings, so odds for large gaps rest on few games.
 - The 90% figure is an average. It can be lower for some groups, draws above all, and it assumes future games resemble past ones.

@@ -7,10 +7,10 @@ import joblib
 import pandas as pd
 import streamlit as st
 
-from chessodds.factors import LABELS, player_exposures
+from chessodds.factors import player_exposures
 from chessodds.features import k_from_rd, player_features
 from chessodds.fetch import TIME_CLASSES, fetch_month, get, recent_months
-from chessodds.odds import COLOURS, breakdown, has_history, odds, plausible, rating_change
+from chessodds.odds import COLOURS, breakdown, by_family, has_history, odds, plausible, rating_change
 
 # Typical rating deviation by games played, from a sample of chess.com players.
 ACCOUNTS = {"Settled (50+ games)": 45, "Fairly new (15 to 50 games)": 80, "New (under 15 games)": 130}
@@ -129,7 +129,14 @@ with by_name:
         if history:
             parts = breakdown(saved, me, opp, tc, colour)
             st.subheader("What moves your odds")
-            st.table(pd.DataFrame({"Points per 100 games": [f"{v:+.1f}".replace("-0.0", "0.0").replace("+0.0", "0.0") for v in parts.values()]}, index=list(parts)))
+
+            def points_table(rows):
+                text = [f"{v:+.1f}".replace("-0.0", "0.0").replace("+0.0", "0.0") for v in rows.values()]
+                return pd.DataFrame({"Points per 100 games": text}, index=list(rows))
+
+            st.table(points_table(by_family(saved, parts)))
+            with st.expander("Show every factor"):
+                st.table(points_table(parts))
             st.caption(f"An even game is worth 50 points per 100 games. These add up to {50 + sum(parts.values()):.1f} for you.")
         elif not enough:
             st.info("One of you has fewer than 10 games in the last 30 days, so these odds use ratings only.")
@@ -153,17 +160,19 @@ with findings:
     if Path("docs/factors.json").exists():
         report = json.loads(Path("docs/factors.json").read_text())
         st.subheader("What decides a game besides rating?")
-        st.write("Chess results split into factors, like the returns of an investment. Start with ratings, add one group "
-                 "at a time, and keep only what helps predict later games.")
-        st.table(pd.DataFrame([{
-            "Step": s["step"].capitalize() if i else "Ratings and colour",
-            "Kept": ", ".join(LABELS[f] for f in s["kept"]) or
-                    ("Nothing" if i else "Baseline"),
-            "Prediction error": f"{s['log_loss']:.4f}"} for i, s in enumerate(report["ladder"])]).set_index("Step"))
-        st.caption(f"Lower error is better. Tested on {report['test_matchups']:,} later games. "
-                   "The gains are real but small: most of a chess result cannot be predicted before the game.")
+        st.write("Chess results split into factors, like the returns of an investment. Every factor stays in, with weak or "
+                 "noisy ones shrunk towards zero.")
+        if Path("docs/final_test.json").exists():
+            final = json.loads(Path("docs/final_test.json").read_text())
+            st.info(f"Final test on {final['matchups']:,} games between players the model had never seen: the factors "
+                    + ("beat ratings alone." if final["passed"] else "did not reliably beat ratings alone."))
+        st.table(pd.DataFrame([{"Method or step": name, "Gain": f"{r['gain']:.2f}", "95% range": f"{r['ci'][0]:.2f} to {r['ci'][1]:.2f}"}
+                               for name, r in report["comparison"].items()]).set_index("Method or step"))
+        st.caption("Drop in squared error against no factors, on later games of players left out of the fitting. Higher is better. "
+                   "Rows starting with + add one family at a time. The gains are small: most of a chess result cannot be "
+                   "predicted before the game.")
         st.image("docs/factor_payoffs.png")
-        st.caption(f"Measured on {report['history_games']:,} games. Lines show 95% ranges. These are links, not causes.")
+        st.caption(f"Measured on {report['history_games']:,} games. These are links, not causes.")
         st.image("docs/factor_weeks.png")
     if Path("docs/summary.json").exists():
         data = json.loads(Path("docs/summary.json").read_text())

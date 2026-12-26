@@ -44,7 +44,8 @@ def archive(name, seed, n=70):
         mine, theirs = [("win", "resigned"), ("checkmated", "win"), ("timeout", "win"), ("repetition", "repetition")][rng.integers(4)]
         if i >= n - 3:
             mine, theirs = "resigned", "win"  # end on a losing streak
-        me, opp = {"username": name.upper(), "rating": 1500, "result": mine}, {"username": "x", "rating": 1500, "result": theirs}
+        me, opp = {"username": name.upper(), "rating": int(1500 + rng.integers(-40, 40)), "result": mine}, {
+            "username": "x", "rating": int(1500 + rng.integers(-60, 60)), "result": theirs}
         text = " ".join(f"{j // 2 + 1}{'.' if j % 2 == 0 else '...'} {moves[rng.integers(10)]} {{[%clk 0:02:5{j % 10}.3]}}"
                         for j in range(rng.integers(4, 90)))
         t = np.datetime64(end - 300, "s").item()
@@ -52,7 +53,7 @@ def archive(name, seed, n=70):
                       "rated": i % 9 != 0, "rules": "chess960" if i % 11 == 0 else "chess", "time_control": "180",
                       "time_class": ["blitz", "rapid", "daily"][rng.choice(3, p=[0.6, 0.3, 0.1])],
                       "white": me if white else opp, "black": opp if white else me,
-                      "pgn": f'[UTCDate "{t:%Y.%m.%d}"]\n[UTCTime "{t:%H:%M:%S}"]\n[ECO "C50"]\n\n{text} 1-0\n'})
+                      "pgn": f'[UTCDate "{t:%Y.%m.%d}"]\n[UTCTime "{t:%H:%M:%S}"]\n[ECO "{["C50", "B20", "D00"][i % 3]}"]\n\n{text} 1-0\n'})
     return games
 
 
@@ -81,5 +82,5 @@ def test_breakdown_matches_python(colour, tmp_path):
         w: player_exposures(r, start, "blitz", w, full["scale"], full["beta"]).to_dict() for w in (True, False)}}
         for r, rating, rd in zip(rows, (1520, 1480), (60, 45)))
     py = breakdown(saved, me, opp, "blitz", (colour or "random").capitalize())
-    assert [name for name, _ in js] == list(py)
-    assert np.allclose([v for _, v in js], list(py.values()))
+    assert [row[0] for row in js] == list(py)
+    assert np.allclose([row[1] for row in js], list(py.values()))

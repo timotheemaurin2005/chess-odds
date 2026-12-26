@@ -3,13 +3,13 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 
-from chessodds.factors import LABELS
+from chessodds.factors import FAMILY_OF, LABELS
 from chessodds.features import MIN_HISTORY, TYPICAL_K, points, rating_features
 
-# Prior (centre, spread) per term: White's edge, Elo slope, base draw level, draws by rating and time class, and how
-# far the slope fades when a rating is unsettled.
+# Prior (centre, spread) per term: White's edge, Elo slope, base draw level, draws by rating and time class, how far
+# the slope fades when a rating is unsettled, and how much of the factor score carries over to two-player games.
 # With little data the model falls back to the plain Elo formula.
-PRIOR = np.array([(0, 0.3), (1, 0.2), (-2, 2), (0, 1), (0, 0.5), (0, 0.5), (0, 0.5)])
+PRIOR = np.array([(0, 0.3), (1, 0.2), (-2, 2), (0, 1), (0, 0.5), (0, 0.5), (0, 0.5), (1, 0.5)])
 HISTORY_SPREAD = 0.1
 POINTS_TO_BALANCE = 0.04  # near even odds, 1 point per 100 games is 0.04 in log-odds
 
@@ -19,7 +19,8 @@ class PairModel:
 
     A bigger rating lead always helps, and draws are most likely between equals, so odds stay sensible for
     matchups that are rare in the data. `extra` columns are White-minus-Black differences that shift the balance.
-    With `factors`, the column `factor_gap` (points per 100 games) is added on top at face value.
+    With `factors`, the column `factor_gap` (points per 100 games) is added on top,
+    scaled by a fitted weight that starts at 1.
     """
 
     def __init__(self, extra=(), factors=False):
@@ -31,7 +32,7 @@ class PairModel:
         slope = theta[1] * np.exp(-theta[6] * X["unsettled"].to_numpy(float))
         balance = theta[0] + np.log(10) * slope * X["diff"].to_numpy(float)
         if self.factors:
-            balance = balance + POINTS_TO_BALANCE * X["factor_gap"].to_numpy(float)
+            balance = balance + POINTS_TO_BALANCE * theta[7] * X["factor_gap"].to_numpy(float)
         if self.extra:
             balance = balance + (X[self.extra].astype(float) / self.scale).fillna(0).to_numpy() @ theta[len(PRIOR):]
         draw = theta[2] + theta[3] * avg + theta[4] * X["blitz"].to_numpy() + theta[5] * X["rapid"].to_numpy()
@@ -95,6 +96,14 @@ def breakdown(saved, me, opp, tc, colour="Random"):
 
     steps = [50, score([], opp["rating"]), *(score(names[:i]) for i in range(len(names) + 1))]
     return dict(zip(["Colour", "Rating", *(LABELS[n] for n in names)], np.diff(steps)))
+
+
+def by_family(saved, parts):
+    """The breakdown summed into Colour, Rating and the factor families."""
+    out = {k: parts[k] for k in ("Colour", "Rating")}
+    for f in saved["full"]["beta"]:
+        out[FAMILY_OF[f]] = out.get(FAMILY_OF[f], 0) + parts[LABELS[f]]
+    return out
 
 
 def plausible(saved, probs, history=False):

@@ -1,18 +1,18 @@
-"""A factor model for chess: exposures, weekly payoffs (Fama-MacBeth), and what moved the odds.
+"""A factor model for chess: exposures, shrunk weights, and what moved the odds.
 
-Payoffs are in points per 100 games for one standard deviation of exposure.
+Weights are in points per 100 games for one standard deviation of exposure.
 """
 import numpy as np
 import pandas as pd
+from scipy.optimize import minimize_scalar
 
 from chessodds.features import (K_WEIGHT, MAX_SWING, MIN_HISTORY, SESSION_GAP, TYPICAL_K, expected)
 
 WINDOW = 50  # past games used for averages
 OPENING_SHRINK = 10
 
-# Fixed before any testing. The rating gap and White's edge live in PairModel; these are added on top.
+# Fixed before any testing. The rating gap, White's edge and unsettled ratings live in PairModel; these are added on top.
 LADDER = {
-    "volatility": ["unsettled"],
     "momentum": ["win_streak", "loss_streak", "form10"],
     "value": ["below_usual"],
     "liquidity": ["session", "rest"],
@@ -21,8 +21,10 @@ LADDER = {
 }
 FACTORS = [f for group in LADDER.values() for f in group]
 CONTROLS = ["white", "own_rating"]
+FAMILIES = {"momentum": "Momentum", "value": "Value", "liquidity": "Rest and session", "style": "Style", "openings": "Openings"}
+FAMILY_OF = {f: FAMILIES[g] for g, names in LADDER.items() for f in names}
 LABELS = {
-    "unsettled": "Unsettled rating", "win_streak": "Winning streak", "loss_streak": "Losing streak",
+    "win_streak": "Winning streak", "loss_streak": "Losing streak",
     "form10": "Last 10 games", "below_usual": "Below usual rating", "session": "Games this session",
     "rest": "Rest", "early_captures": "Early captures", "queen_trades": "Early queen trades",
     "castling": "Castles often", "castle_move": "Castles late", "game_length": "Long games",
@@ -125,42 +127,62 @@ def standardise(d, scale):
     return pd.DataFrame(z, index=d.index, columns=cols).clip(-4, 4).fillna(0)
 
 
-def regress(y, X, clusters):
-    """Least squares with errors clustered by player: (payoffs, t-stats)."""
-    A = np.column_stack([np.ones(len(X)), X.to_numpy(float)])
-    inv = np.linalg.pinv(A.T @ A)
-    b = inv @ A.T @ y
-    codes = pd.factorize(clusters)[0]
-    scores = A * (y - A @ b)[:, None]
-    g = np.column_stack([np.bincount(codes, s) for s in scores.T])
-    se = np.sqrt(np.diag(inv @ (g.T @ g) @ inv) * len(g) / (len(g) - 1))
-    with np.errstate(divide="ignore", invalid="ignore"):
-        t = np.where(se > 1e-9, b / se, 0)
-    return pd.Series(b[1:], X.columns), pd.Series(t[1:], X.columns)
+def balance(panel):
+    """Weight per game: 1 / sqrt(the player's games), so a few very active players do not set every weight."""
+    return panel.groupby("pid").pid.transform("size").to_numpy() ** -0.5
 
 
-def payoffs(panel, z, factors):
-    """Pooled payoffs with player-clustered t-stats, and the weekly payoffs behind the Fama-MacBeth averages."""
-    X, y = z[CONTROLS + factors], 100 * panel.score.to_numpy(float)
-    beta, t = regress(y, X, panel.pid)
-    weeks = {}
+def joint_payoffs(panel, z):
+    """Weight of every factor in points per 100 games, estimated together, and their covariance clustered by player.
+
+    Week dummies absorb anything that moves all scores in a week.
+    """
+    weeks = pd.get_dummies(panel.start // (7 * 86400), drop_first=True).to_numpy(float)
+    A = np.column_stack([z[FACTORS], np.ones(len(z)), z[CONTROLS], weeks])
+    y = 100 * panel.score.to_numpy(float)
+    B = A * balance(panel)[:, None]
+    inv = np.linalg.pinv(B.T @ A)
+    b = inv @ B.T @ y
+    codes = pd.factorize(panel.pid)[0]
+    g = np.column_stack([np.bincount(codes, s) for s in (B * (y - A @ b)[:, None]).T])
+    cov = inv @ (g.T @ g) @ inv * len(g) / (len(g) - 1)
+    k = len(FACTORS)
+    return pd.Series(b[:k], FACTORS), cov[:k, :k]
+
+
+def shrink(beta, cov):
+    """Empirical Bayes: pull weights towards zero by how noisy and how correlated their estimates are.
+
+    True weights are taken as Normal(0, tau^2), with tau fitted to the estimates (Jensen, Kelly and Pedersen 2023).
+    """
+    b, eye = beta.to_numpy(), np.eye(len(beta))
+
+    def misfit(log_tau):
+        total = np.exp(2 * log_tau) * eye + cov
+        return np.linalg.slogdet(total)[1] + b @ np.linalg.solve(total, b)
+
+    tau = np.exp(minimize_scalar(misfit, bounds=(-6, 2), method="bounded").x)
+    return pd.Series(tau ** 2 * np.linalg.solve(tau ** 2 * eye + cov, b), beta.index), float(tau)
+
+
+def weekly_payoffs(panel, z):
+    """The same weights estimated one week at a time (Fama-MacBeth)."""
+    root = np.sqrt(balance(panel))
+    A = np.column_stack([z[FACTORS + CONTROLS], np.ones(len(z))]) * root[:, None]
+    y, weeks = 100 * panel.score.to_numpy(float) * root, {}
     for week, rows in panel.groupby(panel.start // (7 * 86400)).indices.items():
         if len(rows) >= 2000:
-            A = np.column_stack([np.ones(len(rows)), X.to_numpy()[rows]])
-            weeks[int(week)] = np.linalg.lstsq(A, y[rows], rcond=None)[0][1:]
-    weekly = pd.DataFrame(weeks, index=X.columns).T
-    table = pd.DataFrame({"payoff": beta, "t": t, "weekly_payoff": weekly.mean(),
-                          "weekly_t": weekly.mean() / (weekly.std() / np.sqrt(len(weekly)))})
-    return table, weekly
+            weeks[int(week)] = np.linalg.lstsq(A[rows], y[rows], rcond=None)[0][:len(FACTORS)]
+    return pd.DataFrame(weeks, index=FACTORS).T
 
 
 def contributions(z, beta):
-    """Points per 100 games each accepted factor adds for each row."""
+    """Points per 100 games each factor adds for each row."""
     return z[list(beta)] * pd.Series(beta)
 
 
 def player_exposures(rows, start, tc, white, scale, beta):
-    """Each accepted factor's points for one player about to start a game. `rows` are their past games."""
+    """Each factor's points for one player about to start a game. `rows` are their past games."""
     past = pd.DataFrame([r for r in rows if r["end"] <= start])
     nxt = {**dict.fromkeys(past.columns), "gid": "next", "start": start, "end": start, "tc": tc, "white": int(white),
            "score": np.nan, "post": np.nan, "opp_post": np.nan, "opening": ""}
