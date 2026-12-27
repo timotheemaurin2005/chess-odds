@@ -15,6 +15,8 @@ from chessodds.odds import COLOURS, breakdown, by_family, idiosyncratic, has_his
 # Typical rating deviation by games played, from a sample of chess.com players.
 ACCOUNTS = {"Settled (50+ games)": 45, "Fairly new (15 to 50 games)": 80, "New (under 15 games)": 130}
 
+FINAL = json.loads(Path("docs/final_test.json").read_text())  # the factors are used only if they passed
+
 st.set_page_config(page_title="Chess Odds", page_icon="♞")
 
 
@@ -117,7 +119,7 @@ with by_name:
             k = k_from_rd(rds[0], diff, saved["k"][tc])
         plain = odds(saved, me, opp, tc, colour)
         enough = has_history(me) and has_history(opp)
-        history = enough and "full" in saved
+        history = enough and "full" in saved and FINAL["passed"]
         if history:
             full = saved["full"]
             for player, rows in zip(players, games):
@@ -138,13 +140,13 @@ with by_name:
             with st.expander("Show every factor"):
                 st.table(points_table(parts))
             st.caption(f"An even game is worth 50 points per 100 games. These add up to {50 + sum(parts.values()):.1f} for you.")
-            risk = float(idiosyncratic(probs))
-            st.caption(f"Idiosyncratic risk: ±{risk:.0f} points on this one game, the part no factor explains. It averages out: "
-                       f"over 100 games like this it is about ±{risk / 10:.0f}.")
-        elif not enough:
-            st.info("One of you has fewer than 10 games in the last 30 days, so these odds use ratings only.")
-        else:
-            st.info("These odds use ratings only.")
+        risk = float(idiosyncratic(probs))
+        st.caption(f"Idiosyncratic risk: ±{risk:.0f} points on this one game, the part these odds cannot explain. It averages out: "
+                   f"over 100 games like this it is about ±{risk / 10:.0f} per 100.")
+        if not enough:
+            st.info("These odds use ratings only. One of you has fewer than 10 games in the last 30 days, so recent form is not shown.")
+        elif not history:
+            st.info("These odds use ratings only. Recent form and style, below, did not reliably improve them on new players.")
         if enough:
             rows = {"Games in 30 days": "n_games", "Current winning streak": "win_streak",
                     "Current losing streak": "loss_streak", "Last 10: score above expected": "form10",
@@ -165,10 +167,10 @@ with findings:
         st.subheader("What decides a game besides rating?")
         st.write("Chess results split into factors, like the returns of an investment. Every factor stays in, with weak or "
                  "noisy ones shrunk towards zero.")
-        if Path("docs/final_test.json").exists():
-            final = json.loads(Path("docs/final_test.json").read_text())
-            st.info(f"Final test on {final['matchups']:,} games between players the model had never seen: the factors "
-                    + ("beat ratings alone." if final["passed"] else "did not reliably beat ratings alone."))
+        st.info(f"Final test on {FINAL['matchups']:,} games from new players: the factors "
+                + ("beat ratings alone. " if FINAL["passed"] else "did not reliably beat ratings alone, so the odds use ratings only. ")
+                + f"Change in log loss {FINAL['difference']:+.4f}, 95% range {FINAL['ci'][0]:+.4f} to {FINAL['ci'][1]:+.4f}. Below zero is better.")
+        st.write("Everything below comes from the players used to build the model, so it is a lead, not a confirmed result.")
         st.table(pd.DataFrame([{"Method or step": name, "Gain": f"{r['gain']:.2f}", "95% range": f"{r['ci'][0]:.2f} to {r['ci'][1]:.2f}"}
                                for name, r in report["comparison"].items()]).set_index("Method or step"))
         st.caption("Drop in squared error against no factors, on later games of players left out of the fitting. Higher is better. "

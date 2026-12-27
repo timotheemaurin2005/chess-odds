@@ -1,8 +1,10 @@
 // Reads the ratings on the page and looks up how settled they are in chess.com's public API.
-// "Why?" also looks up both players' recent games there. Finished games only: chess.com has not said whether it allows
+// Finished games only: chess.com has not said whether it allows
 // this during play. No help with moves.
 (() => {
   const TAG = "pregame-odds";
+  // The factors did not pass the final test (docs/final_test.json), so "Why?" stays off and the odds use ratings only.
+  const FACTORS_PASSED = false;
   const TIME_CLASSES = ["bullet", "blitz", "rapid"];
 
   // Pre-game rating: the new rating less the change. The page only shows the change once a game is over.
@@ -177,7 +179,7 @@
       part.innerHTML = `${name} <b>${percent(p)}</b> <small>(${signed(change)})</small>`;
       root.append(part);
     }
-    if (game.canExplain && PREGAME_MODEL.full) addWhy(root, game);
+    if (FACTORS_PASSED && game.canExplain && PREGAME_MODEL.full) addWhy(root, game);
     home.append(box);
   }
 

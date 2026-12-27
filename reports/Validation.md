@@ -43,3 +43,7 @@ The final test gives every rating band equal weight. If these figures held, its 
 - The effects are links, not causes.
 - The gain is small: knowing the ratings lowers log loss from 0.861 to 0.856, and the factors take it to 0.848. Most of a result cannot be predicted.
 - Players come from country lists and their opponents, not a random sample. Closed accounts are missing.
+
+## Update, 27 December 2026: final test result
+
+The factors did not pass. On 4,738 games from new players the log loss change was −0.0026 (95% range −0.0059 to +0.0007), so the gain on tuning players was not confirmed. The app and extension use ratings only.

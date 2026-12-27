@@ -1,8 +1,8 @@
 # Chess Odds
 
-**Who wins before the first move?** Give it two chess.com ratings or usernames and it returns your chance of a win, draw or loss, and the rating points at stake. It also tests two things players swear by: that losing streaks hurt, and that style matters beyond rating.
+**Who wins before the first move?** Give it two chess.com ratings or usernames and it returns your chance of a win, draw or loss, and the rating points at stake. It also tests whether streaks and style matter beyond rating.
 
-> Status: the final test has not been run yet. Results so far come from the tuning players only.
+> **Result: ratings are hard to beat.** I built a 13-factor model of streaks, form, style and openings. It looked good on the players used to build it. On 4,738 games from new players it **did not reliably beat ratings alone**, so the app and extension use ratings only. The model and pass mark were committed before the test, and it was run once.
 
 ## Run it
 
@@ -30,7 +30,7 @@ A small overlay that shows what your odds and the points at stake were, next to 
 
 It reads the two ratings, the time control and the colours already on the page. It looks up how settled each rating is in chess.com's public API, sends nothing anywhere else, collects nothing, and gives no help with moves.
 
-**Why?** shows what moved the odds, from both players' games before that one. It covers rated games from this month and last. Nothing appears during a game, because chess.com has not said whether that is allowed. Compatible with Chess.com; not affiliated with or endorsed by it.
+Nothing appears during a game, because chess.com has not said whether that is allowed. Compatible with Chess.com; not affiliated with or endorsed by it.
 
 ## How it works
 
@@ -50,11 +50,32 @@ Results are split into factors the way a multi-asset model splits returns. Ratin
 2. **Weights.** Scores are regressed on all 13 factors at once, with week dummies and errors clustered by player. Each player's games are weighted by 1/√(number of games), so a few very active players do not set every weight.
 3. **Shrinkage.** Every factor stays in. Noisy weights are pulled towards zero with empirical Bayes, following [Jensen, Kelly and Pedersen (2023)](<reports/Chess factor weights and correlations.md>). A cutoff at t > 3 gave about half the gain.
 4. **Two players.** The odds use one player's factor score minus the other's, times one fitted multiplier.
-5. **Breakdown.** The app and extension show what each factor family adds, in points per 100 games. The parts add up exactly.
+5. **Breakdown.** `chessodds.odds.breakdown` splits the odds into points per 100 games for each factor, and the parts add up exactly. The app and extension keep this switched off because the factors did not pass.
 
-### The final test
+### The final test: not passed
 
-The model was tuned on the first 1,006 sampled players. The final test uses new players, with the same number from each of seven rating bands (under 600 to 2100 and above). No tuning player or tuning opponent can appear. GitHub's servers collect the games, run `analysis/final_test.py` once, return summary numbers and discard the games. The model and this pass mark are committed before those games are used:
+| | Log loss change | 95% range | Verdict |
+|---|---|---|---|
+| Factors against ratings only | −0.0026 | −0.0059 to +0.0007 | Not passed |
+| Personal weights against shared weights | −0.0006 | −0.0034 to +0.0021 | Not passed |
+
+Lower is better. The ratings-only log loss was 0.8299. The factors leaned the right way, but the range includes zero, so the gain could be chance. The test cannot rule out a small real gain. It does rule out one as large as the 0.008 seen while building the model, which is about three times what new players showed.
+
+| Rating band | Games | Change | 95% range |
+|---|---|---|---|
+| Under 600 | 585 | −0.0116 | −0.0215 to −0.0016 |
+| 600 to 899 | 634 | −0.0051 | −0.0152 to +0.0049 |
+| 900 to 1199 | 622 | −0.0021 | −0.0114 to +0.0071 |
+| 1200 to 1499 | 696 | +0.0067 | −0.0019 to +0.0153 |
+| 1500 to 1799 | 730 | −0.0042 | −0.0118 to +0.0035 |
+| 1800 to 2099 | 741 | −0.0014 | −0.0097 to +0.0069 |
+| 2100 and above | 730 | −0.0022 | −0.0101 to +0.0058 |
+
+Players under 600 show the clearest gain. That is a lead for a new test, not a finding: it is the best of seven bands, and the pass mark did not cover it. The 90% prediction sets held up on new players, containing the real result 89% of the time.
+
+#### Rules set before the test
+
+The model was tuned on the first 1,006 sampled players. The final test used new players, with the same number from each of seven rating bands (under 600 to 2100 and above). No tuning player or tuning opponent could appear. GitHub's servers collected the games, ran `analysis/final_test.py` once, returned summary numbers and discarded the games. The model and this pass mark were committed before any of those games were scored:
 
 - **Measure:** log loss of the factor model minus log loss of the ratings-only model.
 - **Pass:** the whole 95% range is below zero, treating games that share a player as related.
@@ -62,7 +83,11 @@ The model was tuned on the first 1,006 sampled players. The final test uses new 
 - **Second question:** if the factors pass, do personal weights beat shared ones? Same rule: the whole 95% range must be below zero.
 - **Fail:** that becomes the headline, and the app goes back to ratings only.
 
-**Interim result, on the tuning players only:** log loss falls from 0.856 to 0.848 in cross-validation (difference −0.008, 95% range −0.012 to −0.005). This is flattering, because the same players helped choose the method. Most of a chess result still cannot be predicted before the game.
+### What the tuning players showed
+
+Everything from here to Limits comes from the players used to build the model. The final test did not confirm it.
+
+Log loss fell from 0.856 to 0.848 in cross-validation (difference −0.008, 95% range −0.012 to −0.005). This was flattering, because the same players helped choose the method.
 
 **What drives it.** About 70% of the gain survives when each player's results are shuffled over time. So the factors mostly mark players who are better or worse than their rating suggests. They are not evidence that streaks change how someone plays. See the [validation report](reports/Validation.md).
 
@@ -90,7 +115,7 @@ Ratings explain little because chess.com pairs players of similar strength. Idio
 
 Splitting players into four playing styles gave almost the same weights in each and no clear gain. Fully separate weights per player would be noise, because a typical player has about 170 games. The middle way is partial pooling (`chessodds/personal.py`): everyone starts from the shared weights and moves as far as their own games, and their own factor covariance matrix, justify.
 
-On tuning players this lowers log loss by a further 0.0018 (95% range −0.0034 to −0.0002). Giving each player someone else's personal weights made the odds worse. It was the best of seven variants tried, so it is a second question in the final test, and the app does not use it yet.
+On tuning players this lowers log loss by a further 0.0018 (95% range −0.0034 to −0.0002). Giving each player someone else's personal weights made the odds worse. It was the best of seven variants tried, so it became the second question in the final test. It did not hold up there, and the app does not use it.
 
 ### Does more regularisation help?
 
@@ -109,13 +134,13 @@ Every range includes zero, so the simpler model stays. Penalties did help the 14
 
 ## Limits
 
-- Until the final test is run, the measured gain comes from players who also helped choose the method.
+- The factor weights and profit and loss come from players who also helped choose the method, and the final test did not confirm them.
 - On tuning players, no gain is visible from 1500 up, where there are only 410 games.
 - Factors matter less for very active players than for occasional ones. The model uses one average weight.
 - Factor payoffs are associations. Capturing early does not necessarily win games.
 - Matchmaking pairs similar ratings, so odds for large gaps rest on few games.
 - The 90% figure is an average. It can be lower for some groups, draws above all, and it assumes future games resemble past ones.
 - The streak study shows association, not cause: players choose when to stop.
-- Country lists are not a random sample of players. Strong players are rare on them, so the final test finds many of its players rated 1200 and above among opponents met along the way. That favours active players.
+- Country lists are not a random sample of players. Strong players are rare on them, so the final test found many of its players rated 1200 and above among opponents met along the way. That favours active players.
 - Few tuning players were strong: 31 of 1,006 were rated 1800 or above.
 - Only chess.com bullet, blitz and rapid ratings are supported. Lichess and FIDE ratings are on different scales.

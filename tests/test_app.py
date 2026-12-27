@@ -1,4 +1,5 @@
 """Drives the real app with chess.com replaced by made-up histories."""
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -33,7 +34,10 @@ def look_up(monkeypatch, me, opponent):
 
 def test_two_known_players(monkeypatch):
     app = look_up(monkeypatch, "Regular", "regular")
-    assert not app.error and len(app.table) >= 4 and len(app.metric) == 14
+    assert not app.error and len(app.metric) == 14
+    passed = json.loads(Path("docs/final_test.json").read_text())["passed"]
+    assert ("What moves your odds" in [s.value for s in app.subheader]) == passed  # factors appear only if they passed
+    assert passed or "ratings only" in app.info[0].value
 
 
 def test_short_history_falls_back(monkeypatch):
