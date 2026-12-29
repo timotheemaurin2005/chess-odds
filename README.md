@@ -4,6 +4,8 @@
 
 > **Result: ratings are hard to beat.** I built a 13-factor model of streaks, form, style and openings. It looked good on the players used to build it. On 4,738 games from new players it **did not reliably beat ratings alone**, so the app and extension use ratings only. The model and pass mark were committed before the test, and it was run once.
 
+**[Open the app](https://timotheemaurin2005-chess-odds-app-ilyyic.streamlit.app/)**. It may take a moment to wake up.
+
 ## Run it
 
 ```bash
@@ -144,3 +146,7 @@ Every range includes zero, so the simpler model stays. Penalties did help the 14
 - Country lists are not a random sample of players. Strong players are rare on them, so the final test found many of its players rated 1200 and above among opponents met along the way. That favours active players.
 - Few tuning players were strong: 31 of 1,006 were rated 1800 or above.
 - Only chess.com bullet, blitz and rapid ratings are supported. Lichess and FIDE ratings are on different scales.
+
+## Credits
+
+The chessboard in the app runs on [Hairline](https://github.com/lucasmarkes/hairline) by Lucas Marques (MIT, licence in `board/`).

@@ -1,0 +1,17 @@
+# Hallmark theme "Specimen": the same colours as the tokens in style.css
+[theme]
+base = "light"
+primaryColor = "#130e0a"
+backgroundColor = "#f9f3e8"
+secondaryBackgroundColor = "#f1e8db"
+textColor = "#130e0a"
+blueBackgroundColor = "#f1e8db"
+blueTextColor = "#130e0a"
+linkColor = "#144bb7"
+borderColor = "#c5bcb1"
+baseRadius = "none"
+buttonRadius = "none"
+showWidgetBorder = true
+font = "Geist:https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap, sans-serif"
+headingFont = "'Bodoni Moda':https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400&display=swap, serif"
+headingFontWeights = [400, 400, 400, 400, 400, 400]

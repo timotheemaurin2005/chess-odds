@@ -1,0 +1,46 @@
+/* Hallmark · shape: app screen · genre: editorial · theme: Specimen (deal 3/3, seed chess-odds-win-draw-0e8b·04535dee·2026-12-29·r0)
+ * nav: Streamlit tabs · signature: the win, draw and loss bar · states: empty, loading, error, full
+ * axes: light/high-contrast-serif/cool · posture: restrained · contrast: pass · v2.0.0 */
+:root {
+  --color-paper: oklch(96.5% 0.016 82); --color-paper-3: oklch(89% 0.024 78);
+  --color-ink: oklch(17% 0.012 60); --color-muted: oklch(49% 0.014 65);
+  --color-rule: oklch(80% 0.018 75); --color-rule-2: oklch(66% 0.02 72); --color-focus: oklch(50% 0.18 262);
+  --font-display: "Bodoni Moda", ui-serif, Georgia, serif;
+  --space-xs: 8px; --space-md: 16px; --space-xl: 40px; --container: 1120px;
+}
+html, body { overflow-x: clip; }
+.stMainBlockContainer { max-width: var(--container); padding-top: 6.5rem; position: relative; isolation: isolate; }
+h1, h2, h3 { letter-spacing: -0.02em; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+h1 { font-variation-settings: "opsz" 96; }
+:is(button, input, a, summary, [role="tab"], [role="combobox"]):focus-visible { outline: 2px solid var(--color-focus) !important; outline-offset: 2px; }
+
+button:active { opacity: 0.8; }
+
+/* The answer: large figures over one bar, split like a board's evaluation bar. */
+[class*="st-key-odds"] [data-testid="stMetricValue"] { font-family: var(--font-display); font-size: clamp(2.5rem, 6vw, 4rem); line-height: 1.05; font-variant-numeric: lining-nums; }
+[class*="st-key-stake"] [data-testid="stMetricValue"] { font-size: 1.44rem; font-variant-numeric: tabular-nums; }
+[data-testid="stMetricLabel"] { color: var(--color-muted); }
+.odds-bar { display: flex; height: 24px; border: 1px solid var(--color-ink); }
+.odds-bar .win { background: var(--color-ink); }
+.odds-bar .draw { background: var(--color-muted); }
+.odds-bar .loss { background: var(--color-paper); }
+
+/* Streamlit stacks columns on a phone. Short figures and paired fields still fit side by side. */
+:is([class*="st-key-odds"], [class*="st-key-stake"], [class*="st-key-pair"]) [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; gap: var(--space-md); }
+:is([class*="st-key-odds"], [class*="st-key-stake"], [class*="st-key-pair"]) [data-testid="stColumn"] { min-width: 0; }
+
+/* The saved charts have white backgrounds; multiplying them lets the paper show through. */
+[data-testid="stImage"] img { mix-blend-mode: multiply; }
+
+/* The chessboard behind the header. Everything else on the page paints over it. */
+.board-figure {
+  position: absolute; z-index: -1; pointer-events: none; aspect-ratio: 5 / 4;
+  top: -11rem; right: -4.6rem; width: 34rem;
+  --hairline-plate: var(--color-paper); --hairline-hi: var(--color-ink); --hairline-edge: var(--color-rule-2);
+  --hairline-mid: var(--color-rule); --hairline-lo: var(--color-paper-3);
+}
+/* Too narrow for the board beside the title: a smaller one goes above it. */
+@media (max-width: 64rem) {
+  .stMainBlockContainer { padding-top: 9.5rem; }
+  .board-figure { top: -8.6rem; right: -1.75rem; width: 13rem; }
+}
