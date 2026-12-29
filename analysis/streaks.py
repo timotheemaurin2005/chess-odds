@@ -17,6 +17,8 @@ from chessodds.fetch import COLUMNS, DEV, connect
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
+plt.style.use("chessodds/paper.mplstyle")
+
 SHUFFLES = 300
 QUICK = 600
 
@@ -88,20 +90,23 @@ def main():
         print(k)
         print(pd.DataFrame(out[k]).T.round(4).to_string())
 
+    plot(out)
+
+
+def plot(out):
     fig, ax = plt.subplots(figsize=(7, 4.5))
     r = [out["vs_current_rating"][f"after_{n}_losses"] for n in ("1", "2", "3", "4", "5plus")]
     x = np.arange(5)
     ax.fill_between(x, [100 * v["chance_low"] for v in r], [100 * v["chance_high"] for v in r],
-                    color="#dfe3e8", label="What chance alone produces (95%)")
-    ax.plot(x, [100 * v["effect"] for v in r], "o-", color="#d1652c", label="Actual")
-    ax.axhline(0, color="#8a8f98", lw=1)
+                    color="#e2d7c5", label="What chance alone produces (95%)")
+    ax.plot(x, [100 * v["effect"] for v in r], "o-", color="#144bb7", label="Actual")
+    ax.axhline(0, color="#9a9085", lw=1)
     ax.set_xticks(x, ["1", "2", "3", "4", "5+"])
     ax.set(xlabel="Losses in a row before this game", ylabel="Score vs what ratings predict (points per 100 games)",
            title="Does a losing streak cost you the next game?")
     ax.legend(frameon=False)
-    ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
-    fig.savefig("docs/streaks.png", dpi=150)
+    fig.savefig("docs/streaks.png")
 
 
 if __name__ == "__main__":

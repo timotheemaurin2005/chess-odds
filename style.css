@@ -29,8 +29,13 @@ button:active { opacity: 0.8; }
 :is([class*="st-key-odds"], [class*="st-key-stake"], [class*="st-key-pair"]) [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; gap: var(--space-md); }
 :is([class*="st-key-odds"], [class*="st-key-stake"], [class*="st-key-pair"]) [data-testid="stColumn"] { min-width: 0; }
 
-/* The saved charts have white backgrounds; multiplying them lets the paper show through. */
-[data-testid="stImage"] img { mix-blend-mode: multiply; }
+/* Key findings: one figure and one plain sentence per row. */
+.stHtml .findings { list-style: none; margin: 0 0 var(--space-md); padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 64px; }
+.stHtml .findings li { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--space-md); align-items: baseline; margin: 0; padding: var(--space-md) 0; border-top: 1px solid var(--color-rule); }
+.findings strong { font-family: var(--font-display); font-weight: 400; font-size: 2.25rem; line-height: 1; font-variant-numeric: lining-nums; white-space: nowrap; }
+.findings b { font-weight: 600; }
+.findings p { margin: 4px 0 0; color: var(--color-muted); }
+@media (max-width: 48rem) { .stHtml .findings { grid-template-columns: minmax(0, 1fr); } .stHtml .findings li { grid-template-columns: 5.5rem minmax(0, 1fr); } }
 
 /* The chessboard behind the header. Everything else on the page paints over it. */
 .board-figure {

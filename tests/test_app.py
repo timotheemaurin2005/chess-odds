@@ -48,3 +48,12 @@ def test_short_history_falls_back(monkeypatch):
 @pytest.mark.parametrize("name, message", [("ghost", "No rated blitz games"), ("../x", "Enter two"), ("", "Enter two")])
 def test_bad_names(monkeypatch, name, message):
     assert message in look_up(monkeypatch, "regular", name).error[0].value
+
+
+def test_key_findings_match_the_results():
+    """The sentences name a direction, so they must be rewritten if a rerun flips a sign."""
+    factors = json.loads(Path("docs/factors.json").read_text())["factors"]
+    assert factors["early_captures"]["weight"] > 0 and factors["opening_edge"]["weight"] > 0 and factors["queen_trades"]["weight"] < 0
+    assert json.loads(Path("docs/streaks.json").read_text())["vs_current_rating"]["after_5plus_losses"]["effect"] < 0
+    app = AppTest.from_file("../app.py", default_timeout=30).run()
+    assert not app.exception and "Key findings" in [s.value for s in app.subheader]

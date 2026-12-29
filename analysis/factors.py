@@ -22,11 +22,13 @@ from chessodds.odds import PairModel
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
+plt.style.use("chessodds/paper.mplstyle")
+
 FOLDS = 5
 CUTS = [datetime(2026, m, d, tzinfo=timezone.utc).timestamp() for m, d in ((11, 8), (11, 22), (12, 6), (12, 31))]
 MIN_T = 3
 FACTOR_BASE = [*BASE, "factor_gap"]
-ORANGE, BLUE, GREY = "#d1652c", "#1f6feb", "#8a8f98"
+INK, BLUE, GREY, RUST = "#130e0a", "#144bb7", "#9a9085", "#b4532a"
 
 
 def read_exposures(db, players):
@@ -151,8 +153,8 @@ def plots(table, weekly):
     t = table.sort_values("weight")
     at = np.arange(len(t))
     fig, ax = plt.subplots(figsize=(7, 5.5))
-    ax.barh(at, t.weight, color=ORANGE, label="Shrunk weight, used in the model")
-    ax.errorbar(t.plain, at, xerr=1.96 * (t.plain / t.t).abs(), fmt="o", color="#4a4f57", ms=4, lw=1, label="Raw estimate and 95% range")
+    ax.barh(at, t.weight, color=BLUE, label="Shrunk weight, used in the model")
+    ax.errorbar(t.plain, at, xerr=1.96 * (t.plain / t.t).abs(), fmt="o", color=INK, ms=4, lw=1, label="Raw estimate and 95% range")
     ax.set_yticks(at, [LABELS[f] for f in t.index])
     ax.axvline(0, color=GREY, lw=1)
     ax.set(xlabel="Points per 100 games, for one standard deviation more", title="What each factor is worth")
@@ -161,18 +163,17 @@ def plots(table, weekly):
 
     show = t.weight.abs().sort_values().index[-4:]
     fig, ax = plt.subplots(figsize=(7, 4.5))
-    for f, colour in zip(show, [GREY, "#2e8b57", BLUE, ORANGE]):
-        ax.plot(range(1, len(weekly) + 1), weekly[f], "o-", label=LABELS[f], color=colour)
-    ax.axhline(0, color="#c0c4cc", lw=1)
+    for f, colour, marker in zip(show, [GREY, INK, BLUE, RUST], "osD^"):
+        ax.plot(range(1, len(weekly) + 1), weekly[f], f"{marker}-", label=LABELS[f], color=colour)
+    ax.axhline(0, color=GREY, lw=1)
     ax.set(xlabel="Week", ylabel="Points per 100 games", title="Do the largest effects hold up week to week?")
-    ax.legend(frameon=False)
+    ax.legend(frameon=False, ncols=4, loc="upper center", bbox_to_anchor=(0.5, -0.14))
     finish(fig, ax, "docs/factor_weeks.png")
 
 
 def finish(fig, ax, path):
-    ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
-    fig.savefig(path, dpi=150)
+    fig.savefig(path)
     plt.close(fig)
 
 

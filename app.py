@@ -101,7 +101,50 @@ with by_rating:
                   legend=alt.Legend(orient="bottom", title=None)),
         tooltip=["Result", "Opponent rating", alt.Tooltip("Chance (%)", format=".0f")]))
 
+
+
+def key_findings():
+    """The results in everyday words: what is well established, then the small patterns that are only leads."""
+    factors, streaks, attribution, summary = (json.loads(Path(f"docs/{name}.json").read_text())
+                                              for name in ("factors", "streaks", "attribution", "summary"))
+    lead = odds(saved, {"rating": 1400, "k": 16}, {"rating": 1200, "k": 16}, "blitz", "Random")
+    games, weight = summary["games"], {name: f["weight"] for name, f in factors["factors"].items()}
+    tilt = 100 * streaks["vs_current_rating"]["after_5plus_losses"]["effect"]
+    clear = [
+        (f"{100 * lead[0]:.0f}%", "Rating matters most",
+         "That is your chance of winning a blitz game when you are rated 200 points higher (1400 against 1200)."),
+        (f"{100 * attribution['risk']['idiosyncratic_share']:.0f}%", "Most of a single game is still open",
+         "That share of the ups and downs in results could not be predicted, even knowing ratings, streaks and style. Players are "
+         "usually matched with someone close to their own rating."),
+        (f"{games['Bullet']['Losses on time %']:.0f}%", "In bullet, the clock beats you as often as your opponent",
+         f"About half of bullet losses are on time. In rapid it is only {games['Rapid']['Losses on time %']:.0f}%."),
+        (f"{games['All']['White scores, points per 100']:.0f}–{100 - games['All']['White scores, points per 100']:.0f}",
+         "White has a small edge", "Out of every 100 points, White takes slightly more than half."),
+    ]
+    small = [
+        (f"{tilt:+.1f}", "Long losing streaks hurt a little", "Players scored slightly worse than their rating predicts after five or more losses in a row."),
+        (f"{weight['early_captures']:+.1f}", "Taking pieces early went with better results",
+         "This is for players who capture more than usual in their first 15 moves."),
+        (f"{weight['opening_edge']:+.1f}", "Playing openings that suit you helped", "This is for players with better past results than usual in the openings they play."),
+        (f"{weight['queen_trades']:+.1f}", "Trading queens early did not help", "Players who often swap queens in the first 20 moves scored slightly worse."),
+    ]
+
+    def rows(items):
+        return '<ul class="findings">' + "".join(
+            f"<li><strong>{figure.replace('-', '−')}</strong><div><b>{title}</b><p>{text}</p></div></li>" for figure, title, text in items) + "</ul>"
+
+    st.subheader("Key findings")
+    st.write(f"What {games['All']['Games']:,.0f} chess.com games say, in plain words.")
+    st.html(rows(clear))
+    st.markdown("#### Small patterns")
+    st.write("Extra points per 100 games, where a win is 1 point and a draw is half. These are small, and together they did not reliably "
+             "improve the odds on new players. Treat them as interesting, not as advice.")
+    st.html(rows(small))
+
+
 with findings:
+    if all(Path(f"docs/{name}.json").exists() for name in ("factors", "streaks", "attribution", "summary")):
+        key_findings()
     if Path("docs/factors.json").exists():
         report = json.loads(Path("docs/factors.json").read_text())
         st.subheader("What decides a game besides rating?")
@@ -136,7 +179,7 @@ with findings:
     st.subheader("Do losing streaks matter?")
     if Path("docs/streaks.png").exists():
         st.image("docs/streaks.png")
-        st.caption("Each player is compared with their own average. The grey band is idiosyncratic risk: what streaks look like when results come in random order.")
+        st.caption("Each player is compared with their own average. The shaded band is idiosyncratic risk: what streaks look like when results come in random order.")
     st.subheader("Are the odds right?")
     st.image("docs/calibration.png")
     st.caption("When the model says 60%, White should score about 60%. Tested on games played after the training data.")

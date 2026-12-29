@@ -17,6 +17,8 @@ from chessodds.odds import PairModel
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
+plt.style.use("chessodds/paper.mplstyle")
+
 DATASET, MODEL, REPORT = Path("data/dataset.parquet"), Path("models/model.joblib"), Path("docs/results.json")
 LABELS = ["black", "draw", "white"]  # class = 2 * white score
 SETS = {"ratings": BASE, "ratings + form": BASE + columns(FORM), "ratings + style": BASE + columns(STYLE),
@@ -139,17 +141,16 @@ def plot_calibration(saved, test, y):
     curves = {"Elo formula": expected(test["diff"].to_numpy() * 400)}
     names = {"ratings": "Ratings model", "full": "Ratings + history model"}
     curves |= {names[k]: score_of(s["model"].predict_proba(test[s["columns"]])) for k, s in saved.items()}
-    for (label, p), colour in zip(curves.items(), ["#8a8f98", "#1f6feb", "#d1652c"]):
+    for (label, p), colour in zip(curves.items(), ["#9a9085", "#144bb7", "#b4532a"]):
         bins = pd.qcut(p, 8, duplicates="drop")
         g = pd.DataFrame({"p": p, "y": y / 2}).groupby(bins, observed=True).mean()
         ax.plot(g.p, g.y, "o-", label=label, color=colour)
-    ax.plot([0, 1], [0, 1], "--", color="#c0c4cc", label="Perfect")
+    ax.plot([0, 1], [0, 1], "--", color="#130e0a", lw=1, label="Perfect")
     lim = (0.2, 0.8)
     ax.set(xlabel="Predicted score for White", ylabel="Actual score for White", title="Are the odds right?", xlim=lim, ylim=lim)
     ax.legend(frameon=False)
-    ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
-    fig.savefig("docs/calibration.png", dpi=150)
+    fig.savefig("docs/calibration.png")
     plt.close(fig)
 
 

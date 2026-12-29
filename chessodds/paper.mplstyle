@@ -1,0 +1,18 @@
+# Charts sit on the app's paper background, so they need the same colours as .streamlit/config.toml.
+figure.facecolor: f9f3e8
+axes.facecolor: f9f3e8
+savefig.facecolor: f9f3e8
+text.color: 130e0a
+axes.labelcolor: 130e0a
+axes.titlecolor: 130e0a
+axes.edgecolor: 9a9085
+xtick.color: 6b635a
+ytick.color: 6b635a
+xtick.labelcolor: 130e0a
+ytick.labelcolor: 130e0a
+axes.titlelocation: left
+axes.titlepad: 14
+axes.spines.top: False
+axes.spines.right: False
+font.family: Helvetica Neue, Arial, DejaVu Sans
+savefig.dpi: 200

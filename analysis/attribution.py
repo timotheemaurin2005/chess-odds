@@ -21,6 +21,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 
+plt.style.use("chessodds/paper.mplstyle")
+
 ALL = "All factors together"
 RESULTS = ["Won", "Drawn", "Lost"]
 CLOCKS = ["Bullet", "Blitz", "Rapid"]
@@ -77,7 +79,7 @@ def table(pnl, groups, players):
 def plot(t, ci, counts, path):
     order = [f for family in dict.fromkeys(FAMILY_OF.values()) for f in t.index if FAMILY_OF.get(f) == family] + [ALL]
     blocks = [("Where the points came from\n(adds up to net)", RESULTS + ["Net"]), ("Net by time control", CLOCKS), ("Net by player's rating", RATINGS)]
-    cmap = LinearSegmentedColormap.from_list("pnl", ["#a32a2a", "#e34948", "#efefef", "#2a78d6", "#1c5cab"])
+    cmap = LinearSegmentedColormap.from_list("pnl", ["#8a2f17", "#c4603c", "#eee4d4", "#4a78cf", "#144bb7"])
     limit = 6
     fig, axes = plt.subplots(1, 3, figsize=(12, 7.6), width_ratios=[4, 3, 3], sharey=True, layout="constrained")
     y = [i + 0.35 * (f == ALL) for i, f in enumerate(order)]
@@ -89,24 +91,24 @@ def plot(t, ci, counts, path):
                 ax.add_patch(plt.Rectangle((j - 0.48, y[i] - 0.47), 0.96, 0.94, color=cmap((shade + 1) / 2), lw=0))
                 sure = c == "Net" and ci[f][0] * ci[f][1] > 0
                 ax.text(j, y[i], f"{v:+.1f}".replace("-", "−").replace("−0.0", "0.0").replace("+0.0", "0.0") + ("*" if sure else ""), ha="center", va="center",
-                        color="white" if abs(shade) > 0.42 else "#26282c", fontsize=10, weight="bold" if sure else "normal")
+                        color="white" if abs(shade) > 0.42 else "#130e0a", fontsize=10, weight="bold" if sure else "normal")
         ax.set_xticks(range(len(columns)), [f"{c}\n{counts[c]:,}" for c in columns], fontsize=9.5)
         ax.set(xlim=(-0.55, len(columns) - 0.45), ylim=(y[-1] + 0.55, -0.55))
-        ax.set_title(title, fontsize=10.5, color="#4a4f57", pad=8)
+        ax.set_title(title, fontsize=10.5, color="#6b635a", pad=8)
         ax.xaxis.tick_top()
         ax.tick_params(length=0)
         ax.spines[:].set_visible(False)
     axes[0].set_yticks(y, [LABELS.get(f, f) for f in order], fontsize=10.5)
     for i, f in enumerate(order[:-1]):
         if i == 0 or FAMILY_OF[order[i - 1]] != FAMILY_OF[f]:
-            axes[0].text(-2.65, y[i], FAMILY_OF[f], fontsize=9.5, color="#6b7078", va="center", clip_on=False, ha="right")
+            axes[0].text(-2.65, y[i], FAMILY_OF[f], fontsize=9.5, color="#6b635a", va="center", clip_on=False, ha="right")
             if i:
                 for ax in axes:
-                    ax.axhline(y[i] - 0.5, color="#9aa0a8", lw=0.8)
+                    ax.axhline(y[i] - 0.5, color="#9a9085", lw=0.8)
     fig.suptitle("Factor profit and loss: which leans paid off?", fontsize=14, weight="bold")
     fig.supxlabel("Points per 100 games beyond the odds from ratings, at equal risk per factor. Blue made points, red lost them. Numbers under the headings are "
-                  "games.\n* the 95% range for net excludes zero. Other cells are noisier and are not tested.", fontsize=9, color="#4a4f57")
-    fig.savefig(path, dpi=150)
+                  "games.\n* the 95% range for net excludes zero. Other cells are noisier and are not tested.", fontsize=9, color="#6b635a")
+    fig.savefig(path)
     plt.close(fig)
 
 

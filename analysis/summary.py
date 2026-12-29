@@ -14,6 +14,9 @@ from chessodds.fetch import COLUMNS, connect
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
+
+plt.style.use("chessodds/paper.mplstyle")
 
 NUMERIC = ("score", "post", "opp_post", "castle", "caps", "qtrade", "plies", "low_time")
 
@@ -49,25 +52,28 @@ def main():
                         "draws": (targets.white_score == 0.5).mean(), "black_wins": (targets.white_score == 0).mean()}}
     Path("docs/summary.json").write_text(json.dumps(out, indent=2, default=float))
 
+    plot(corr)
+    print(start, out["matchups"])
+    print(pd.DataFrame(games).round(1).to_string())
+    print(factors.round(2).to_string())
+
+
+def plot(corr):
     fig, ax = plt.subplots(figsize=(8.5, 7))
     names = [LABELS[f] for f in FACTORS]
-    im = ax.imshow(corr, cmap="PuOr_r", vmin=-1, vmax=1)
+    im = ax.imshow(corr, cmap=LinearSegmentedColormap.from_list("overlap", ["#8a2f17", "#f0e6d6", "#144bb7"]), vmin=-1, vmax=1)
     ax.set_xticks(range(len(names)), names, rotation=45, ha="right")
     ax.set_yticks(range(len(names)), names)
     for i in range(len(names)):
         for j in range(len(names)):
             if i != j and abs(corr.iat[i, j]) >= 0.2:
                 ax.text(j, i, f"{corr.iat[i, j]:.1f}", ha="center", va="center", fontsize=8,
-                        color="white" if abs(corr.iat[i, j]) > 0.6 else "#222")
+                        color="white" if abs(corr.iat[i, j]) > 0.6 else "#130e0a")
     ax.set_title("How much the factors overlap")
     ax.spines[:].set_visible(False)
     fig.colorbar(im, ax=ax, shrink=0.8, label="Correlation")
     fig.tight_layout()
-    fig.savefig("docs/factor_correlations.png", dpi=150)
-
-    print(start, out["matchups"])
-    print(pd.DataFrame(games).round(1).to_string())
-    print(factors.round(2).to_string())
+    fig.savefig("docs/factor_correlations.png")
 
 
 if __name__ == "__main__":
